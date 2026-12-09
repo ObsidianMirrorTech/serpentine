@@ -650,8 +650,28 @@ function stepSnake(state, events) {
         return true;
       }
     }
-    if (hitsCrystal && !phase) {
-      if (state.mode === 'sandbox' || consumeShield(state, events, headKey)) {
+    if (hitsCrystal) {
+      if (phase) {
+        // Ring phase: the crystal is FEED, not a hazard. Eating it works like
+        // fruit (grow 1, combo chain, starve clock reset) but is worth
+        // golden-fruit points — the risk of threading the field pays off.
+        // Deliberately does NOT touch state.eaten/goalEaten (eat goals and
+        // the speed ramp count fruit only) and consumes no RNG.
+        state.crystals.delete(nidx);
+        state.crystalMap[nidx] = 0;
+        state.combo++;
+        state.comboTicks = TUNING.COMBO_WINDOW;
+        const feedMult = state.prismTicks > 0 ? 2 : 1;
+        const feedPoints = TUNING.CRYSTAL_FEED_SCORE * Math.max(1, state.combo) * feedMult;
+        state.score += feedPoints;
+        state.grow += 1;
+        state.starveTicks = 0;
+        events.push({
+          type: 'crystal-feed',
+          cell: cellKey(idxX(state.arena, nidx), idxY(state.arena, nidx), idxZ(state.arena, nidx)),
+          points: feedPoints,
+        });
+      } else if (state.mode === 'sandbox' || consumeShield(state, events, headKey)) {
         // Non-lethal crystals: shatter them instead of dying.
         state.crystals.delete(nidx);
         state.crystalMap[nidx] = 0;

@@ -55,6 +55,7 @@ export const TUNING = Object.freeze({
   STARVE_DROP_EVERY: 6,    // drop a tail segment every N starved ticks
   MIN_LENGTH: 3,
   PHASE_TICKS: 260,        // ring powerup: pass through body & crystals
+  CRYSTAL_FEED_SCORE: 50,  // ring phase: eating a crystal feeds like fruit, worth golden-fruit points
   SLOW_TICKS: 420,         // chill powerup: doubled tick interval
   PRISM_TICKS: 600,        // prism powerup: double points
   SLOWDOWN_DIV: 2,         // spacebar slowdown: snake acts every N ticks (1 = off)

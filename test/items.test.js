@@ -124,6 +124,55 @@ test('shield absorbs a crystal hit without shattering the snake', () => {
   assert.equal(s.crystalMap[idx], 0);
 });
 
+test('ring phase turns crystals into feed: eaten, scored, grown', () => {
+  const s = createWorld({ seed: 4 });
+  // Park a crystal directly ahead and arm the ring phase manually (the seed-4
+  // spawn path is crystal-free, so this is the only hazard on the path).
+  const hk = s.body[0];
+  const d = DIRS[s.dir];
+  const idx = idxOf(s.arena, keyX(hk) + d.dx, keyY(hk) + d.dy, keyZ(hk) + d.dz);
+  s.crystalMap[idx] = 1;
+  s.crystals.add(idx);
+  s.phaseTicks = 10;
+  const scoreBefore = s.score;
+  const growBefore = s.grow;
+  const ev = step(s);
+  assert.ok(!s.dead, 'a crystal during ring phase must never kill');
+  const feed = ev.find((e) => e.type === 'crystal-feed');
+  assert.ok(feed, 'crystal-feed event must fire');
+  assert.equal(s.crystalMap[idx], 0, 'the fed crystal is consumed');
+  assert.ok(!s.crystals.has(idx));
+  assert.equal(feed.points, s.score - scoreBefore, 'score delta matches the event');
+  assert.ok(feed.points >= 50, `feed must be worth golden-fruit points (got ${feed.points})`);
+  assert.equal(s.grow, growBefore + 1, 'feeding grows like fruit');
+  assert.ok(!ev.some((e) => e.type === 'death'));
+});
+
+test('crystal-feed does not count toward eat goals or the speed ramp', () => {
+  const s = createWorld({ seed: 4 });
+  const hk = s.body[0];
+  const d = DIRS[s.dir];
+  const idx = idxOf(s.arena, keyX(hk) + d.dx, keyY(hk) + d.dy, keyZ(hk) + d.dz);
+  s.crystalMap[idx] = 1;
+  s.crystals.add(idx);
+  s.phaseTicks = 10;
+  const eatenBefore = s.eaten;
+  step(s);
+  assert.equal(s.eaten, eatenBefore, 'fed crystals must not inflate state.eaten');
+});
+
+test('crystal stays lethal outside ring phase (regression)', () => {
+  const s = createWorld({ seed: 4 });
+  const hk = s.body[0];
+  const d = DIRS[s.dir];
+  const idx = idxOf(s.arena, keyX(hk) + d.dx, keyY(hk) + d.dy, keyZ(hk) + d.dz);
+  s.crystalMap[idx] = 1;
+  s.crystals.add(idx);
+  const ev = step(s);
+  assert.ok(ev.some((e) => e.type === 'death' && e.cause === 'crystal'));
+  assert.ok(!ev.some((e) => e.type === 'crystal-feed'));
+});
+
 test('inventory + shield replay byte-identically', () => {
   const seed = 21;
   // First pass discovers the spawn head cell so a lethal wall can be placed

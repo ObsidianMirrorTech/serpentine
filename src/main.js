@@ -194,6 +194,9 @@ function boot() {
       case 'crystal':
         synth.crystalSpawn();
         break;
+      case 'crystal-feed':
+        synth.golden(); // ring phase: a crystal eaten like fruit
+        break;
       case 'level':
         synth.click();
         break;
