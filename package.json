@@ -1,0 +1,14 @@
+{
+  "name": "serpentine",
+  "version": "1.0.0",
+  "description": "3D Snake in plain ESM JavaScript + WebGL2. Zero runtime dependencies.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "check": "node tools/check-imports.js && node tools/check-shaders.js",
+    "start": "node tools/serve.js",
+    "play": "node tools/serve.js --open",
+    "diag": "node tools/diag.js"
+  }
+}

@@ -1,0 +1,528 @@
+# Serpentine — Level Framework, Progression & Menus Plan
+
+Running log of upcoming and completed work. Update as phases land.
+Last updated: shell-rendering removal DONE (invisible shell + proximity wire-grid
+boundary cue + floor-grid settings toggle). Phases A/B/C/D/E + settings submenu +
+AGENTS.md (architecture map, golden rules, commands, decisions log) done.
+Remaining: shop UI, narrative, story field, real-device mobile camera testing.
+
+## Agreed batch (locked 2026-12) — execution phases
+
+### Phase A — Encyclopedia cleanup + countdown freeze  [DONE]
+- [x] PRISM blurb fixed: double points for a short burst (not "burst of speed").
+- [x] WALL blurb fixed: lethal in normal mode; sandbox = hit once, then stop.
+- [x] Added SELF-COLLISION entry (lethal body; ring/sandbox pass through) with
+      custom coiled-snake preview.
+- [x] Added STARVATION entry (hunger clock, tail shed, optional per level) with
+      custom depleting-bar preview. probe-ency: 15 entries, allOK.
+- [x] Countdown freeze: `scene.render` gains `headMs` param (head-only clock);
+      main.js pins snakeAlpha=1 and passes FROZEN_HEAD_MS=600 (tongue sheathed)
+      during countdown/paused/levelclear/gameover. Props keep animating.
+      View-only; zero sim/replay impact.
+
+### Phase B — Wall lethality system (Option 2)  [DONE]
+- [x] Three declaration layers: per-level `hazardPolicy: { walls: 'stop' }`,
+      per-wall-group `lethal` flag, per-block `zones: [{box, lethal}]`.
+- [x] Precedence: per-block zone > per-group flag > per-level policy > default
+      lethal (unlabeled = lethal everywhere, fail-safe).
+- [x] `validateWallBox` at world creation: integer fields, axis-aligned, in-bounds
+      — bad descriptors throw RangeError loudly.
+- [x] Collision: non-lethal wall cells stop+pin (no shield spent, no death) in
+      every mode; lethal walls/doors keep mode-based lethality. Doors unaffected
+      by wall flags.
+- [x] Replay-safe by construction (frozen options; hashState unchanged).
+- [x] `tools/probe-walls.mjs`: 11 assertion groups — resolution table, validation,
+      bump+pin behavior, default-lethal kill. Green (failures: 0).
+
+### Phase C — Optional rules: starvation + self-collision  [DONE]
+- [x] `rules: { starvation, selfCollision }` booleans on level descriptors
+      (default on; L1/L2 unchanged). Threaded via `worldOptionsFor`.
+- [x] Starvation OFF: hunger clock KEEPS running (score-modifier hook reserved)
+      but tail shedding is disabled — body never unnaturally disappears.
+- [x] Self-collision OFF: body pass-through (verified with a square-loop
+      re-entry test: off = survive, on = death cause 'self').
+- [x] Both derive from frozen options → replay-safe; hashState unchanged.
+- [x] Full regression sweep green: constants 6/6, world 10/10, levels 10/10,
+      doors 8/8, items 8/8, food-economy 7/7, slowdown 8/8, bfs 4/4,
+      progress 12/12, rng 4/4, loop 6/6, replay 5/5; check-imports/check-shaders
+      OK; all probes allOK.
+
+### Phase D — Entity registry + generator + pagination  [DONE]
+- [x] `src/defs/<entity>.js` — 15 entity files (one per entity): id, category,
+      order, name, hybrid blurb (prose + `stats()` pulled live from
+      PICKUP_TUNING/TUNING — numbers can never go stale), `art` kind (feeds
+      ITEM_ART) or custom animated `draw()` preview. Shared canvas helpers in
+      `src/defs/_preview.js` (underscore = skipped by the generator).
+- [x] `tools/gen-registry.mjs` — scans src/defs/, validates, generates
+      `src/defs/index.js` (ENTITY_DEFS + ENCY_CATEGORIES). Validation gate:
+      id↔filename match, unique ids, known categories, art∈ITEM_ART or custom
+      draw, stats() callable, no orphaned ITEM_ART kinds. It caught a real
+      defect during build (crystal def referenced a non-existent
+      PICKUP_TUNING.crystal — crystals are hazards, not pickups).
+- [x] Mirror mode: defs read sim tuning for display; sim exports untouched;
+      check-imports still OK (sim pure).
+- [x] `src/ui/encyclopedia.js` — fully registry-driven: ENCY_CATEGORIES derived
+      from the generated index (export contract preserved for probe-ency);
+      ‹ › arrow pagination per tab (PAGE_SIZE 4, counter, edge-disable,
+      hidden when single page); stats lines rendered under blurbs; custom
+      previews kept as def draw fns. styles.css: .ency-pager/.ency-page-btn/
+      .ency-counter/.ency-stats.
+- [x] Verified: generator exit 0 (15 entities / 4 categories); probe-ency
+      allOK (15 entries, 15 unique ids, drawOK); full regression green
+      (constants/world/levels/doors/items/food-economy/slowdown/bfs/progress/
+      rng/loop 6/6 replay 5/5); check-imports/check-shaders OK; all probes OK.
+      Browser E2E: encyclopedia opens from menu, 4 tabs render, pagination
+      advances 1/2 → 2/2 (CHILL BERRY on page 2), GEAR & YOU shows SHIELD +
+      THE SERPENT with dpr-sized canvases, zero console errors.
+
+### Phase E — LAN exposure + firewall  [DONE]
+- [x] `tools/serve.js` binds 0.0.0.0; prints local + LAN URLs (first
+      non-internal IPv4 via `lanAddress()`) and the admin PowerShell firewall
+      command (New-NetFirewallRule, Private profile).
+- [x] Syntax + boot verified; browser reload after edits: zero console errors.
+- Note: firewall rule itself needs an admin PowerShell run (printed at startup).
+
+### Later (agreed direction, not scheduled)
+- Shop UI (spend credits on upgrades/items) — store + currency ready, UI deferred.
+- Narrative/story content per level (field reserved now).
+- Worlds/regions grouping in level select (field reserved now).
+- RC4 — camera up-vector smoothing (user-hold).
+- Hunger score-modifier design (clock already runs; modifier TBD).
+- Wall behavior actions (bounce/teleport) — resolver slot reserved.
+
+### Panel walls — cube → 2D panel conversion  [DONE — 2026-12-09]
+
+**Implemented:** `src/sim/walls.js` (`buildPanels`, `detectAxis`,
+`validateHazard`, `HAZARDS`); `state.wallPanels` + `state.cellPanel` join key;
+three-way hierarchy `safeWalls`/`stopWalls`/`lethalWalls` (zone > group >
+policy > default; legacy `lethal` flag maps to stop/kill; `safe` = pass-through,
+excluded from `solidAt`); Level 2 divider declares `axis: 'x'`. View: ghost.js
+panel-aware rule (whole-panel dissolution, side-axis panels locked solid,
+panel-level hysteresis, per-cell wedge fallback) wired through scene.js.
+Tests: `test/walls.test.js` (20) + 6 new panel ghost tests; 131/131 suite
+green, `npm run check` + probe-arch green. One deviation from the plan: the
+renderer was NOT re-grouped per panel — whole-panel ghosting falls out of the
+shared per-panel state driving the existing per-cell eased draws (lockstep
+alpha, verified in tests), so `buildArchitecture` is untouched.
+
+Problem (user, 2026-12-09): side walls — walls perpendicular to the left/right
+axis — currently dissolve into ragged per-cube cutouts. Walls whose faces point
+sideways should NEVER be transparent. Only walls perpendicular to the front/back
+(travel) axis and the up/down axis may ghost.
+
+Goal: walls become real 2D *panels* (flat sheets of cells sharing one fixed
+coordinate on a declared axis), so whole-wall rules can be expressed, while
+per-block (per-square) behavior and appearance stay available as overrides.
+
+Plan (six parts):
+1. `src/sim/walls.js` (new): wall groups become panels `{ cells, axis, lethal?,
+   zones?, style? }`. Fail-fast validation at world creation (mixed-plane group
+   throws). `detectPanels(cells, arena)` for legacy axis-less descriptors
+   (thinnest-axis scan; blobs split into thin slabs).
+2. Join key: `state.wallPanels` + `cellPanel: Int32Array(arena.count)` (cell →
+   panel id, −1 none). Kill sets and ghost system both look up this one array.
+3. Hierarchy extends from lethal/not to **safe / stop / kill** per cell
+   (`state.safeWalls`, `state.stopWalls`, `state.lethalWalls`; a cell is in
+   exactly one). Resolution order unchanged: per-block zone > per-panel flag >
+   per-level policy > default. Doors keep mode-based rules, untouched.
+4. Replay-safe by construction: panels built once at world creation from frozen
+   descriptor data (like `lethalWalls` today); never join the replay hash.
+   Legacy descriptors and old input logs keep working.
+5. View: `buildArchitecture` groups draws by panel; ghost pass dissolves a whole
+   panel at once (one eased alpha) when the panel is in the occlusion wedge AND
+   its face is perpendicular to the travel axis or the up axis. Side-axis panels
+   never ghost. Per-cell wedge remains the fallback for non-panel geometry
+   (pillars, edge-on slabs) until the panel pass is proven.
+6. Tests: `test/walls.test.js` (validation, detectPanels, three-way hierarchy,
+   collision per outcome, replay determinism with panels); update existing
+   world/doors hierarchy assertions; AGENTS.md rule 4/5 + decisions log.
+
+Reliability assessment (why this is low-risk):
+- `state.walls` (cell Set) and `solidAt` are KEPT — collision, sim purity, and
+  replay are untouched by the panel layer; panels are additive metadata.
+- Sim touch points are tiny: world.js wall-resolution block (~30 lines),
+  `solidAt`, one collision branch; levels.js descriptor shape is backward-
+  compatible (axis optional, detected when absent).
+- View touch points: ghost.js (panel-aware rule), arena.js buildArchitecture
+  (panel grouping), scene.js call site. All view-only, all testable headless.
+- Hash safety: panels derive from frozen level data at creation — same argument
+  that already makes `lethalWalls` replay-safe.
+- Main risk: ghost.js rule rewrite + panel grouping in the renderer (the ragged
+  cutout fix). Mitigated by keeping the per-cell wedge as fallback and gating
+  the panel pass behind tests.
+
+### Wall transparency / occlusion ghosting  [DONE — travel-axis wedge rule]
+
+Goal: walls stay opaque and "real" (future: textures/colors) but never block
+the view of the snake. The arena SHELL is the primary target (user, 2026-12-08).
+
+Core rule (LOCKED 2026-12-09 — the travel-axis wedge; supersedes the 2026-12-08
+camera-axis plane):
+- A cell ghosts iff it is BOTH behind the head along the direction of travel AND
+  above it along the carried `TravelFrame` up axis — the behind-and-above wedge.
+  That wedge is exactly where the follow camera (behind-and-above,
+  `eye = head − fwd·dist + up·height`) can be occluded, so ghosting it un-hides
+  the snake without ever touching a wall ahead.
+- Travel-relative, NOT camera-axis: the cut is grid-aligned and lag-free, and
+  vertical motion is identical to horizontal ("behind" is always −fwd, "above"
+  is always +up). The old camera-axis plane was rejected: it lagged the head and
+  cut at an angle through the grid.
+- Walls the snake is in contact with never ghost (contact protection).
+- This is ONE stable geometric law (predictable, learnable), NOT arbitrary
+  per-wall flicker. Tied to the deterministic travel frame, not per-wall state.
+
+Why the generic options were rejected (2026-12-08):
+- Camera pull-in: motion sickness + blocks the map; this game needs a
+  deterministic grid-snapped camera with constant motion. No.
+- Half-height walls: arbitrary/choppy wall removal reads as visual stress when
+  you must track wall edges. No.
+- X-ray the snake only: rooms are too small; you'd never see inside them. No.
+- See-through walls AHEAD of the head: defeats the opaque-wall purpose. No.
+
+Ghost treatment — settings toggle (wireframe vs transparency):
+- [x] Wireframe lattice (edge outlines) — matches the existing aesthetic (floor
+      grid, wrapped-mode ghost lattice, trail lines). Default.
+- [x] Alpha ghost (translucent fill) — keeps more "wall-ness."
+- [x] Toggle lives in a SETTINGS submenu, persisted to localStorage.
+      View-only concern — zero sim/replay impact.
+
+Stabilization (non-negotiable, cheap):
+- Wedge-membership test (NOT line-piercing): for each solid cell, compute the
+  torus-wrapped vector from head to cell centre and project it onto the carried
+  travel frame. behind = −(r·fwd), above = (r·up). Ghost iff behind > 0.5 AND
+  above > 0.5. Per-cell, but the test is wedge membership. Line-piercing was
+  rejected 2026-12-08: it ghosts only the pierced cubes → keyhole view. Wedge
+  membership clears the whole behind-and-above region.
+- Contact protection: cells adjacent to the head never ghost.
+- Hysteresis: separate enter/exit thresholds (a deadband) so a cell commits to
+  ghosting until decisively clear — prevents flicker at the boundary.
+- Easing: alpha lerps over ~80ms instead of snapping — no strobe. Small τ is
+  safe because nothing chases a lagging camera (the rule is travel-relative).
+
+Implementation sketch: buildArchitecture already rebuilds the arch mesh every
+frame from state, and the blended pass exists. Per-cell alpha (or a line-vs-
+quad choice) is a parameter, not new plumbing. Pure view-side.
+
+SHELL DECISION (user, 2026-12-08 — resolves the Option A/B fork):
+- The shell (arena box) becomes COMPLETELY INVISIBLE — a pure game mechanism
+  (collision boundary, coordinate space, wrap topology). No panels, no lattice.
+- The VISIBLE boundary of the map is made of WALL CELLS ("line it with walls").
+  These ghost via the occlusion system exactly like interior walls.
+- The shell is sized LARGER than the map's maximum dimensions (buffer between
+  the visible map and the invisible shell).
+- Net effect: the ghosting system has ONE uniform case (wall cells). No special
+  shell handling. Cleaner than the old Option A (two-case) framing.
+
+Implications / open questions raised by this decision:
+1. WRAP MODE: wrap mode is a pure torus with NO shell today. If the visible
+   boundary is wall cells, wrap can't have a solid wall boundary (the snake
+   can't pass through walls). Decision needed: does wrap mode simply have no
+   visible boundary (shell wraps, no wall cells), or does it get its own look?
+2. BOUNDARY WALL GENERATION: how do the boundary wall cells get placed — hand
+   authored per level, or auto-generated from arena dimensions?
+3. THE GAP: what lives between the visible wall boundary and the oversized
+   invisible shell? (Camera breathing room? Future non-box maps?)
+4. COLLISION UNIFICATION: if the visible boundary is wall cells, then hitting
+   it is a wall collision (solidAt), and the shell becomes a redundant safety
+   net. Confirm the shell's out-of-bounds check stays as a backstop only.
+
+SHELL-RENDERING REMOVAL — IMPLEMENTED [DONE 2026-12-08]:
+- [x] Sim: boundary hit is now a distinct `'bounds'` death cause (world.js);
+      shields do NOT absorb it (unavoidable). Sandbox stays stop+pin; wrapped
+      has no boundary. `DEATH_TEXT.bounds` added (overlays.js).
+- [x] View: shell box/panels/edge-lattice/corner-ticks removed from buildArena()
+      (non-wrapped ⇒ shell invisible). New `src/view/shell.js` proximity wire-grid:
+      full-density grid on all 6 faces, per-face eased alpha (SHELL_PROX=3,
+      SHELL_MAX_ALPHA=0.7, SHELL_TAU=0.12), additive FLAT pass via uColor.
+- [x] Floor grid extracted to `buildFloorGrid()` (arena.js) — faint per-cell
+      spatial reference (alpha 0.09), NOT part of the shell. Toggle-able in
+      Settings (`scene.floorGrid`, persisted as `serpentine.floorGrid`).
+- [x] scene.js: mbShell/bufShell replace the wall-panel pass; shell proximity
+      grid drawn per-face; floor grid conditional on `this.floorGrid && !wrapped`.
+- [x] Tests: world.test.js boundary-cause updated; items.test.js shield test
+      redirected to an interior wall + new "shield does NOT absorb boundary" test
+      + replay test made deterministic via opts-walled world; new shell.test.js
+      (5 tests). Full suite 107/107 green; check-imports/check-shaders/probes OK.
+- Level-design rule (see AGENTS.md): size the shell comfortably OUTSIDE the
+  furthest wall dimensions so the snake never accidentally triggers the boundary
+  grid — the visible wall boundary is the real edge; the shell is a safety net.
+
+SETTINGS SUBMENU (planned, not yet built):
+- Current state is SPLIT: INVERT Y + SLOWDOWN live in the PAUSE overlay;
+  RESTART PROGRESS lives in the MAIN MENU. No unified settings submenu exists.
+- Build a main-menu SETTINGS submenu consolidating: invert-Y, slowdown mode,
+  ghost-mode toggle (wireframe/transparency), reset-progress (+ maybe mute and
+  camera mode). Persist to localStorage.
+
+### Aspect-aware camera framing  [DONE 2026-12-08]
+- [x] Root cause (phone screenshot): fixed 62° VERTICAL fov collapses the
+      horizontal field on portrait aspects (~31° across at 0.46) — rig read
+      as extreme zoom, snake filled the screen.
+- [x] Fix in `src/gl/camera.js`: continuous aspect compensation, NOT per-device
+      tables. Floor the horizontal half-angle (H_MIN 33°): widen vfov (capped
+      92° vertical) and pull the rig back (distScale ≤ 2.2×) for the remainder.
+      Landscape ≥ ~1.0 aspect is bit-identical (formula inert, distScale 1).
+- [x] Verified: probe-camera allOK; numeric sweep (16:9 → 62°/1.0×, 4:3 →
+      62°/1.0×, 0.46 portrait → 92°/1.36×, 0.3 → 92°/2.09×); live browser
+      portrait emulation (390×844) confirmed 92°/51.1° hfov/1.36× in-render.
+- [ ] Note: H_MIN / pull-back cap are tuning dials — adjust after real-phone feel test.
+
+## Locked design decisions
+
+### Food / zones / doors (established earlier)
+- **Food economy** is food-only (fruit). Golden/ring/prism/chill stay free power-ups.
+  - Two numbers per zone: **concurrent** (max on-map at once) and **stock** (finite supply for the level).
+  - Respawn rule: only if `currentInZone < concurrent` AND `stockRemaining > 0`. No countdown timer.
+  - Graceful degradation: place fewer food than desired if no safe cell, never crash / never spawn inside snake.
+- **Zones**: named axis-aligned boxes with an `inset` (shrink spawn region so items don't hug walls/corners). Food + key spawn zone-scoped.
+- **Keys & doors**: `keyId` ↔ `doorId` matching; N-way pairs supported. Doors solid always (ring phase does NOT tunnel architecture). Keys never auto-spawn (weight 0) — levels place them explicitly.
+- **Arena refactor = Option B**: pass arena/layout explicitly to every function (future-proof). No global mutable arena.
+- **Ring phase**: unchanged for crystals (pass through, no death).
+
+### Level framework (agreed)
+- **Hybrid win detection**: the SIM detects completion (deterministic, replay-safe — emits a
+  `goal` event and sets `state.won = { via }`), the SHELL (`main.js`) executes the outcome
+  (progression, UI, world rebuild). Sim stays pure; headless tools/tests see goals for free.
+- **Declarative goals**: each level carries a goal descriptor evaluated by the sim on relevant
+  events. Shipped types: `eat` (N fruit in a zone), `reach` (enter a zone/cell), `anyOf`
+  (multiple completion options). Extensible to future types (`defeatBoss`, `escape`, …) —
+  a new goal is a new predicate + a `via` tag.
+- **Branching outcomes**: a win carries a `via` tag. The level descriptor maps `via` →
+  outcome `{ nextLevel, reward }`. Example (future boss level): beat boss → permanent
+  upgrade + level X; escape → different level Y. Shell applies rewards via the store.
+- **Level descriptor**: `{ id, world?, arena, zones, doors, keyPlacements, goal, outcomes,
+  startOverride?, itemPolicy?, story? }`. Levels live in pure `src/sim/levels.js`.
+- **Worlds/regions** (ClusterTruck-style): optional `world` grouping on descriptors for
+  future level-select organization; no mechanical effect yet.
+
+### Score & progression (LOCKED — split pool, ClusterTruck-inspired)
+- **Per-level score**: the world's `state.score` during that level. Awarded ONLY on level
+  completion — dying discards the run's points entirely.
+- **Global score**: sum of the player's BEST score per level. Replaying a level only
+  replaces that level's entry when the new score is higher; the total is recomputed from
+  the per-level bests. Farming replays never inflates the global score.
+- **Credits** (currency): separate pool that grows on EVERY completion, even when the
+  global score doesn't move. Spent on upgrades/items; spending never touches the global score.
+- **Unlocks**: linear, enforced by the level selector (only unlocked levels listed).
+  Death → retry the SAME level (fresh world/seed; nothing carries over).
+- **Nothing carries over between levels.** Every level starts from: sim defaults + global
+  settings/upgrades + optional per-level `startOverride` (handicaps/gifts/level items).
+  "Upgrade from beating the boss" is a global store setting applied at every level start.
+- **Progression store** (shell-side, localStorage `serpentine.progress`):
+  `{ version, unlocked, bests: {levelId: score}, credits, upgrades: [], inventory: {} }`
+  + settings (invertV, slowMode migrate in). Global score is DERIVED (sum of bests), never
+  stored separately. `resetProgress()` wipes it (confirm step). Sim never touches it.
+  localStorage is browser-side → progression is inherently out of git.
+
+### Inventory / consumables (LOCKED — framework AND first item ship together)
+- Store owns items: `{ itemId: count }`. Sources: purchased (credits) or found in a level
+  (pickup kind `item` with `itemId`).
+- **First consumable ships with Level 1** so the framework is validated by real content
+  (and doubles as tutorial material). Pick it up in Level 1 → it enters the global
+  inventory → usable in any level that allows items.
+- Levels may carry `itemPolicy: { allowed?, provided?, banned? }` — `provided` = level-local
+  items not kept globally; `banned` = no items in that level.
+- Sim support (Phase 4a): `item` pickup kind, inventory in state + hashState, an item-use
+  action (replay-logged like intents/div entries), use effects + `{type:'item'}` event.
+- **First item: SHIELD (LOCKED)** — consume one charge to survive the next lethal hit
+  (self/crystal/wall/door), one activation per arm. Keybinding: **Tab**. Inventory uncapped
+  for now (per-item caps deferred).
+
+### Menus & shell (agreed)
+- **Win card** (`levelclear` phase): Replay / Next Level / Main Menu. World keeps
+  animating behind the card (render path unchanged; only ticks stop).
+- **Main menu**: Play, Level Select (unlocked only; shows per-level best), Settings
+  (incl. Restart Progress with confirm), [Shop later when currency content exists].
+  Attract demo keeps rendering behind.
+- **Game-over card**: Retry same level / Main Menu.
+- **HUD**: shows current level + level score (and global total somewhere unobtrusive).
+- **`?level=N` URL flag**: DEV-ONLY bypass of unlock requirement (confirmed).
+
+### Git hygiene
+- No git repo yet. `.gitignore` added preemptively (node_modules, logs, OS junk, any
+  future exported save/progress files). Progression lives in localStorage → never in repo.
+
+## Phases
+
+### Audio — ambient hum fix  [DONE 2026-12]
+- [x] Root cause: `Synth.startPad()` — two continuous 55 Hz / 82.5 Hz sine oscillators
+      (gain 0.05) started on first game start and never stopped. Only continuous sound
+      source in the synth; event-driven SFX unaffected.
+- [x] Fix: removed pad nodes + `startPad`/`stopPad` methods from `src/audio/synth.js`;
+      removed `synth.startPad()` call from `src/main.js`. Grep confirms zero dangling
+      references; check-imports OK; 43/43 tests green.
+- [ ] Browser confirmation that the hum is gone (fold into next browser session).
+
+### Phase 0 — Food/crystal render bug fix  [DONE]
+- [x] `buildProps` axis-stride decode bug fixed via `idxX/idxY/idxZ`; round-trip verified.
+
+### Phase 1 — Arena Option B (explicit threading)  [DONE]
+- [x] `src/sim/arena.js`; sim + view + gl threaded; dead globals removed; 43 tests green.
+
+### Phase 2 — Zones + food economy  [DONE]
+- [x] `src/sim/zones.js`; zone-scoped spawning + per-zone stock; hashState covers zoneStock.
+- [x] food-economy 7/7; regressions green; replay determinism verified in all 3 modes.
+- [x] ENV NOTE: sandbox Job Object kills processes > ~1s cumulative CPU — autopilot/replay
+      test files probe-verified; run outside sandbox for fully green CI.
+
+### Phase 3 — Keys & doors (ID matching)  [DONE]
+- [x] `PICKUP_TUNING.key` (score 20, grow 0, weight 0 — never auto-spawns).
+- [x] `createWorld` accepts `options.doors`; `state.doors` + `state.openDoors` (all closed).
+- [x] Collision: `closedDoorAt` — death (normal) / bump (sandbox); ring phase does NOT tunnel.
+- [x] Eating a key opens matching `doorId` doors; `{type:'key', keyId}` event.
+- [x] Spawn guards refuse closed-door cells; `hashState` includes door state.
+- [x] View: closed doors = amber blocks, keys = amber octahedra; scene threads door state.
+- [x] Tests (test/doors.test.js, 8/8): kill/bump, ring non-tunnel, key match + N-way,
+      wrong-key no-op, no spawns inside closed doors (170-tick sweep), doors+items replay
+      byte-identical.
+
+### Phase 4a — Level framework + items in sim  [DONE]
+- [x] `src/sim/levels.js`: LEVEL1 + LEVEL2 descriptors `{ id, name, arena, zones, doors,
+      walls, keys, items, spawn, goal, outcomes }` (frozen); `LEVELS`, `levelById`,
+      `worldOptionsFor(level, extra)`.
+- [x] `createWorld` options: `walls` (flattened to a Set), `keys`, `items`, `goal`, `spawn`,
+      `inventory` (starting charges). Explicit placements override random spawns.
+- [x] Goal evaluation at end of step(): `evalGoal`/`goalMet` (eat/reach/anyOf); `state.won =
+      { via }` + `{type:'goal', via}` event. anyOf's own `via` tag wins when set.
+- [x] `item` pickup kind: `itemId` carried, `{type:'item-got', itemId, cell}` event;
+      `useItem(state, itemId)` arms shield, decrements inventory, `{type:'item'}` event;
+      refused when empty/dead/already armed/unknown id.
+- [x] Shield absorbs one lethal hit (wall/self/crystal/door) via `consumeShield()`, converts
+      to the non-lethal fallback (bump/pass-through/shatter).
+- [x] `hashState` covers shieldActive, inventory, goalEaten, won (replay-safe).
+- [x] Replay: `recordItem(t, item)` + `{t, item}` log entries.
+- [x] Shell wiring (main.js): level descriptors via `worldOptionsFor`, `levelclear` phase,
+      `goal` → win card, Tab → `useItem('shield')`, `?level=N` dev flag, attract = L1 goal-free.
+- [x] Tests (test/levels.test.js 9/9 + test/items.test.js 8/8): descriptor sanity, L2
+      topology (wall+door partition, spawn in room A), eat/reach/anyOf goals, goal replay
+      safety, L2 closed-door block → open-door escape win, key opens gate, item pickup,
+      inventory seed, arm/decrement/double-arm refusal, shield absorbs wall + crystal,
+      inventory+shield replay byte-identical.
+- Note: replay.test.js TICKS now env-configurable (`REPLAY_TICKS`, default 500) so the
+  suite runs inside the sandbox CPU cap; default coverage unchanged.
+
+### Phase 4b — Level 1 item + Level 2 content  [SIM+VIEW DONE, POLISH PENDING]
+- [x] Level 1 carries one SHIELD item pickup at (3,5,12) as tutorial content.
+- [x] Level 2: 21×13×21 arena; interior wall at x=10 (full cross-section, slate blocks);
+      3×3 amber door gate (y 5..7, z 9..11); key in room A; spawn in room A.
+- [x] Zones room A / room B, 6 stock + 3 concurrent each; goal: reach room B → 'escape'.
+- [x] View: interior walls render (slate `wallBlock`), item pickups mint-green,
+      win card overlay (`overlay-levelclear`) with Next Level / Main Menu buttons.
+- [x] Outcome map: L1 clear → level2 (+100 credits), L2 escape → null (+250 credits)
+      (credits applied by the store in Phase 5a).
+- [x] HUD inventory chip (held charges) + shield-active indicator.
+- [ ] Autopilot sanity: scripted path reaches key, opens door, clears goal
+      (covered by tests at sim level; browser E2E in Phase 5c).
+
+### Phase 5a — Progression store  [DONE]
+- [x] `src/progress.js`: versioned schema, load/save/reset, safe no-op when storage
+      unavailable; injectable storage for tests. Settings keys stay separate
+      (invertV/slowMode) — migration folded into "later" (they already persist).
+- [x] Win → `bankWin`: bank level score (best-max), credits always grow, linear unlock.
+- [x] Death → nothing banked; retry same level (fresh world/seed).
+- [x] `globalScore` derived from bests; `creditItem` / `spendCredits` for currency.
+- [x] Tests (test/progress.test.js, 11/11): round-trip, corrupt/version fallback,
+      reset, banking rules, derived total, unlocks, spending refusal, storage failure.
+
+### Phase 5b — Menus & win card  [DONE]
+- [x] `levelclear` phase + win card: score + credits + Next Level / Main Menu; world
+      keeps animating behind (ticks stop, render continues).
+- [x] Game-over card: Retry same level / Main Menu buttons (+ Enter retries).
+- [x] Main menu: Play, Level Select (unlocked only, per-level best shown), credits +
+      global best readout, Restart Progress (two-step confirm, no window.confirm).
+- [x] HUD: LEVEL indicator; BEST shows derived global total; SHIELD / SHIELD ON chips.
+- [x] Item pickups credit the global inventory on pickup (persisted immediately).
+- [ ] Story field surfaced — placeholder until narrative lands.
+
+### Phase 5c — E2E verification  [DONE]
+- [x] Browser: menu renders (unlocked-only level list), PLAY starts the game, HUD level
+      indicator + global best update; win flow fired live (goal → levelclear → card).
+- [x] Credits bug found + fixed: descriptors nest credits under `reward`, bankWin now
+      reads both shapes (12/12 tests). Verified live: +100 banked + persisted.
+- [x] Next Level button → L2 loads (264 walls, gate closed, spawn (4,6,10), HUD "The Gate").
+- [x] Persistence across reload (unlocks survive); Restart Progress two-step confirm wipes
+      store + rebuilds menu; replay hook works; zero page errors after reload.
+- [ ] Note: hidden-tab rAF throttling makes tick-driven play slow in this sandbox; full
+      manual playthrough still worth doing in a visible window.
+
+### Phase 6 — Shared item art, shard fix, encyclopedia polish  [DONE]
+- [x] `src/view/item-art.js` — single source of truth: per-kind spec (color/glow/
+      shape) + `drawItemIcon()` (2D, encyclopedia) + `buildItemMesh()` (3D:
+      extrude / torus / sphere / spiky-ball — the 2D silhouettes extruded to 3D).
+- [x] `src/view/arena.js` — buildProps now renders every pickup via buildItemMesh;
+      dead octahedron/crystal/tri3 helpers removed; ARCH_COLORS shared for doors/walls;
+      unknown kinds warn once + fruit fallback (no more silent red-octahedron shard).
+- [x] Shard bug fixed: dedicated cyan/white beacon art (was falling back to fruit red).
+- [x] `src/view/scene.js` — particle PICKUP_RGB derived from ITEM_ART (auto-covers new kinds).
+- [x] `src/ui/encyclopedia.js` — object entries draw via shared drawItemIcon;
+      dpr-aware canvas re-fit on open + window resize; no scrollable sections.
+- [x] `styles.css` — ency-grid: fluid auto-fit columns, clamp() text, no max-height/overflow.
+- [x] `tools/probe-itemart.mjs` — coverage/geometry/icon/unknown-kind probe. Caught a real
+      bug (tri() arg misuse in torus/sphere → NaN vertices); fixed and green.
+- [x] Verified: check-imports OK; probe-itemart / probe-ency / probe-arch / probe-camera all
+      allOK; browser: encyclopedia fits viewport with zero scrollables across all 4 tabs,
+      crisp canvases; L2 world spawns fruit/key/shard in 42×26×42 arena; zero console errors.
+- [ ] Note: shard beacon + translucent walls + countdown visuals still want a real-hardware
+      look (hidden-tab rAF suspension here).
+
+### RC5 — Canonical orientation kernel (hardened)  [DONE]
+- [x] `src/sim/constants.js` — the TURN table is now documented as THE canonical
+      orientation kernel (world-up-anchored, per-heading, stateless). The sim's
+      interchange format is absolute direction indices; TravelFrame is display-only.
+- [x] `src/sim/world.js` — new `applyHeading(state, absDirIdx)`: the sim's real command
+      interface. Fail-fast contract: non-integer/out-of-range throws RangeError;
+      reversal/straight/dead/full-buffer returns false. `turnBuffer` now stores raw
+      absolute indices — relative names can never enter sim state. `applyIntent` is a
+      2-line parse-only wrapper (TURN[state.dir][INTENT_INDEX[intent]] → applyHeading).
+- [x] `src/sim/replay.js` — dual-format input logs: canonical `{t, dir}` and legacy
+      `{t, intent}` both parse at the door; `recordDir()` added. Old logs replay
+      byte-identically forever (proved: dual-format test, hashes match).
+- [x] `src/main.js` — shell feeds the sim ABSOLUTE headings directly (`applyHeading`);
+      `intentFor`/`TURN`/`INTENT_INDEX` removed from the hot path; inputLog records
+      `{t, dir}`; virtualDir re-sync reads integer buffer entries. Reversal/straight
+      rejection moved to the sim's contract (single enforcement point).
+- [x] `tools/check-imports.js` — TravelFrame import allowlist (camera/scene/snake-body/
+      main only). Empirically verified: clean tree passes; planted sim-side violation
+      caught with exit 1.
+- [x] `src/gl/frame.js` — docblock demoted to explicit display-only boundary note.
+- [x] Tests: world.test.js 10/10 (new: applyHeading contract + wrapper equivalence);
+      replay.test.js 5/5 (new: dual-format equivalence); constants 6/6; doors 8/8;
+      items 8/8; levels 10/10; food-economy 7/7; slowdown 8/8; bfs 4/4; progress 12/12;
+      rng 4/4; loop 6/6. check-imports OK; probe-camera allOK.
+- [x] Browser-verified: live steering queues `[3, 4]` (numbers, not strings) into
+      turnBuffer via the canonical path; zero console errors.
+- [x] Fixed stale world.test.js bounds (hardcoded 15×10 arena → arena-relative
+      assertions) — sandbox-wall test now proves the bump at x=29 in the 30-wide arena.
+
+### Snake body twist  [DONE — 2026-12-09]
+- [x] `tools/probe-body.mjs` — headless repro (L-path horizontal + vertical turn, alpha
+      sweep). Proved BOTH root causes: (1) `buildCenterline` prepended the interpolated
+      head IN FRONT of pts[0] — the head lies on the pts[0]–pts[1] segment, so the spline
+      ran to pts[0] and folded back through the head (cusp: collapsed segments ~1e-15,
+      tangent reversal dot −1, frame twist 177–180°, self-approach knots 0.30 < tube
+      radius); (2) `rotationMinimizingFrames` transported the normal with a single
+      Householder REFLECTION (I − 2vvᵀ/v·v), which reverses orientation and flips the
+      normal's in-plane component ~180° even for a 2.5° tangent change — adjacent tube
+      rings counter-rotated (the visible twist).
+- [x] `src/view/snake-body.js` — head point now REPLACES pts[0] as first control point
+      (the turn lives at pts[1], which the spline still rounds); coincident points
+      deduped (alpha=0 puts head exactly on pts[1]); centripetal CR + arc-length
+      resampling at SEGMENTS_PER_CELL/cell keeps ring density and trail extent identical;
+      frame transport rewritten as Rodrigues minimal-rotation (tPrev→tCur) with
+      antiparallel fallback + Gram-Schmidt insurance; zero-tangent guard carries the
+      previous tangent.
+- [x] `src/gl/math3d.js` — new `catmullRom3D` (centripetal, chord-length α=0.5, Barry-
+      Goldman pyramidal form). Scalar `catmullRom` export preserved (unused now).
+- [x] Probe green: minSegLen 0.23+, minTangentDot 0.54+, maxTwist 47–57° (real corner
+      curvature, not flips), minSelfApproach 1.5+ (tube diameter 0.84). Tube mesh finite
+      at all alphas via real MeshBuilder. 108/108 tests, check-imports + check-shaders
+      green, probe-camera allOK.
+
+### Later (agreed direction, not scheduled)
+- Shop UI (spend credits on upgrades/items) — store + currency ready, UI deferred.
+- Narrative/story content per level (field reserved now).
+- Worlds/regions grouping in level select (field reserved now).
+- RC4 — camera up-vector smoothing (user-hold).
+
+## Open questions
+(none — all resolved; caps deferred by design)

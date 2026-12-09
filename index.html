@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#05070f" />
+  <title>Serpentine — 3D Snake</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="gl" aria-label="Serpentine game viewport"></canvas>
+
+  <div id="nogl" hidden>
+    <div class="card">
+      <h1>WebGL2 required</h1>
+      <p>Serpentine needs a browser with WebGL2 support. Try the latest Chrome, Edge, Firefox or Safari.</p>
+    </div>
+  </div>
+
+  <header id="hud" aria-live="off">
+    <div class="hud-left">
+      <div class="stat"><span class="label">SCORE</span><span id="hud-score">0</span></div>
+      <div class="stat"><span class="label">BEST</span><span id="hud-best">0</span></div>
+      <div class="stat"><span class="label">LEVEL</span><span id="hud-level">—</span></div>
+      <div class="stat"><span class="label">TEMPO</span><span id="hud-tempo">—</span></div>
+    </div>
+    <div class="hud-right">
+      <span id="hud-mode" class="badge">NORMAL</span>
+    </div>
+    <div id="hud-combo"><div id="hud-combo-fill"></div></div>
+    <div id="hud-chips"></div>
+  </header>
+
+  <div id="overlay-title" class="overlay">
+    <div class="card">
+      <h1>SERPENTINE</h1>
+      <p class="tag">3D snake in a crystal arena</p>
+      <p id="menu-credits" class="hint"></p>
+      <div class="menu-stack">
+        <button id="btn-levels" class="toggle menu-item" type="button">LEVELS ▸</button>
+        <button id="btn-encyclopedia" class="toggle menu-item" type="button">ENCYCLOPEDIA</button>
+        <button id="btn-settings" class="toggle menu-item" type="button">SETTINGS</button>
+        <button id="btn-shop" class="toggle menu-item" type="button">SHOP</button>
+      </div>
+      <ul class="keys">
+        <li><b>WASD / Arrows</b> turn relative to your view</li>
+        <li><b>Space</b> slow down · <b>Tab</b> use item · <b>C</b> camera</li>
+        <li><b>P</b> pause · <b>M</b> mute · <b>V</b> invert Y</li>
+      </ul>
+    </div>
+  </div>
+
+  <div id="overlay-pause" class="overlay" hidden>
+    <div class="card">
+      <h1>PAUSED</h1>
+      <ul class="settings">
+        <li>
+          <span class="setting-label">INVERT Y</span>
+          <button id="set-invert" class="toggle" type="button">OFF</button>
+        </li>
+        <li>
+          <span class="setting-label">SLOWDOWN</span>
+          <button id="set-slowmode" class="toggle" type="button">HOLD</button>
+        </li>
+      </ul>
+      <p class="hint">Press <b>P</b> or <b>Esc</b> to resume · <b>Space</b> to slow</p>
+    </div>
+  </div>
+
+  <div id="overlay-gameover" class="overlay" hidden>
+    <div class="card">
+      <h1>GAME OVER</h1>
+      <p id="over-reason" class="reason">You died.</p>
+      <div class="score-row">
+        <div class="stat"><span class="label">SCORE</span><span id="final-score">0</span></div>
+        <div class="stat"><span class="label">BEST</span><span id="final-best">0</span></div>
+      </div>
+      <p class="cta">
+        <button id="btn-retry" class="toggle" type="button">RETRY</button>
+        <button id="btn-over-menu" class="toggle" type="button">MAIN MENU</button>
+      </p>
+      <p class="hint">Press <b>Enter</b> to run again</p>
+    </div>
+  </div>
+
+  <div id="overlay-levelclear" class="overlay" hidden>
+    <div class="card">
+      <h1>LEVEL CLEAR</h1>
+      <p id="clear-next" class="reason"></p>
+      <div class="score-row">
+        <div class="stat"><span class="label">SCORE</span><span id="clear-score">0</span></div>
+        <div class="stat"><span class="label">CREDITS</span><span id="clear-credits">0</span></div>
+      </div>
+      <p class="cta">
+        <button id="btn-next" class="toggle" type="button">NEXT LEVEL</button>
+        <button id="btn-menu" class="toggle" type="button">MAIN MENU</button>
+      </p>
+      <p class="hint">Press <b>Enter</b> to continue</p>
+    </div>
+  </div>
+
+  <div id="overlay-levels" class="overlay" hidden>
+    <div class="card">
+      <h1>LEVELS</h1>
+      <p class="hint">Clear a level to unlock the next.</p>
+      <div id="menu-levels"></div>
+      <p class="cta">
+        <button id="levels-back" class="toggle" type="button">BACK</button>
+      </p>
+    </div>
+  </div>
+
+  <div id="overlay-encyclopedia" class="overlay" hidden>
+    <div class="card ency-card">
+      <h1>ENCYCLOPEDIA</h1>
+      <div id="ency-tabs" class="ency-tabs"></div>
+      <div id="ency-grid" class="ency-grid"></div>
+      <p class="cta">
+        <button id="ency-back" class="toggle" type="button">BACK</button>
+      </p>
+    </div>
+  </div>
+
+  <div id="overlay-shop" class="overlay" hidden>
+    <div class="card">
+      <h1>SHOP</h1>
+      <p id="shop-credits" class="hint"></p>
+      <div class="shop-section">
+        <h2>GADGETS</h2>
+        <p class="shop-empty">This shelf is empty — still being stocked.</p>
+      </div>
+      <div class="shop-section">
+        <h2>SKINS</h2>
+        <p class="shop-empty">This shelf is empty — still being stocked.</p>
+      </div>
+      <div class="shop-section">
+        <h2>BOOSTS</h2>
+        <p class="shop-empty">This shelf is empty — still being stocked.</p>
+      </div>
+      <p class="cta">
+        <button id="shop-back" class="toggle" type="button">BACK</button>
+      </p>
+    </div>
+  </div>
+
+  <div id="overlay-settings" class="overlay" hidden>
+    <div class="card">
+      <h1>SETTINGS</h1>
+      <ul class="settings">
+        <li>
+          <span class="setting-label">INVERT Y</span>
+          <button id="set-invert-menu" class="toggle" type="button">OFF</button>
+        </li>
+        <li>
+          <span class="setting-label">SLOWDOWN</span>
+          <button id="set-slowmode-menu" class="toggle" type="button">HOLD</button>
+        </li>
+        <li>
+          <span class="setting-label">GHOST WALLS</span>
+          <button id="set-ghost" class="toggle" type="button">WIREFRAME</button>
+        </li>
+        <li>
+          <span class="setting-label">FLOOR GRID</span>
+          <button id="set-floorgrid" class="toggle" type="button">ON</button>
+        </li>
+        <li>
+          <span class="setting-label">PROGRESS</span>
+          <button id="btn-reset" class="toggle menu-danger" type="button">RESTART PROGRESS</button>
+        </li>
+      </ul>
+      <p class="cta">
+        <button id="settings-back" class="toggle" type="button">BACK</button>
+      </p>
+    </div>
+  </div>
+
+  <div id="touch-controls" hidden>
+    <div class="touch-dpad">
+      <button data-intent="up" class="touch-btn" type="button" aria-label="Turn up">▲</button>
+      <button data-intent="left" class="touch-btn" type="button" aria-label="Turn left">◀</button>
+      <button data-intent="right" class="touch-btn" type="button" aria-label="Turn right">▶</button>
+      <button data-intent="down" class="touch-btn" type="button" aria-label="Turn down">▼</button>
+    </div>
+    <div class="touch-actions">
+      <button data-action="slow-press" class="touch-btn touch-wide" type="button">SLOW</button>
+      <button data-action="item" class="touch-btn" type="button">ITEM</button>
+      <button data-action="pause" class="touch-btn" type="button">II</button>
+    </div>
+  </div>
+
+  <div id="countdown" hidden><span id="countdown-digit"></span></div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

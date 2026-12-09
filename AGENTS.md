@@ -1,0 +1,187 @@
+# Serpentine — Agent & Developer Guide
+
+3D Snake in plain ESM JavaScript + WebGL2. **Zero runtime dependencies, no build
+step** — modules are served as-is. This file is the onboarding manual: architecture,
+invariants, commands, and the decisions log. If a section grows too large, split it
+into `docs/<topic>.md` and leave a one-line pointer here (do not let this file bloat).
+
+Work log / phase history lives in **`TODO.md`** — read it for current state.
+
+## Architecture map
+
+| Path | Owns | Must never |
+|---|---|---|
+| `src/sim/` | Pure game logic: `world.js` (state, collision, goals), `arena.js` (torus dims + idx helpers), `walls.js` (2D wall panels + safe/stop/kill resolution), `levels.js` (level descriptors), `zones.js`, `bfs.js`, `autopilot.js`, `replay.js`, `rng.js`, `constants.js`, `seams.js` | import anything from `view/`, `ui/`, `gl/`, DOM, or `localStorage` |
+| `src/gl/` | WebGL plumbing: `frame.js` (TravelFrame), `camera.js` (PathCamera), `shaders.js`, `math3d.js`, `glutil.js` | mutate sim state |
+| `src/view/` | Rendering: `scene.js` (frame driver target), `arena.js` (geometry builders), `snake-body.js`, `item-art.js` (shared item art), `ghost.js` (occlusion ghosting kernel), `shell.js` (shell proximity wire-grid), `particles.js` | touch sim state (read-only ok) |
+| `src/ui/` | DOM overlays: `main.js`-facing `overlays.js`, `hud.js`, `controls.js`, `encyclopedia.js` | import sim internals beyond public API |
+| `src/defs/` | Entity registry: one file per entity + `_preview.js` helpers. `index.js` is **generated** — never hand-edit | hand-edit `index.js` (run the generator instead) |
+| `src/audio/` | `synth.js` (WebAudio synth) | — |
+| `src/progress.js` | Shell-side localStorage persistence (`serpentine.progress`) | be imported by sim |
+| `src/main.js` | The **shell**: phases (attract/countdown/playing/paused/gameover/levelclear), menus, settings, HUD wiring | put game rules here |
+| `src/loop.js` | Fixed-tick loop with injected time | — |
+| `tools/` | Checks, probes, dev server, registry generator (all runnable with plain `node`) | — |
+| `test/` | `node:test` suites, one file per concern | — |
+
+Shell phases: `attract → countdown → playing ⇄ paused → gameover | levelclear`.
+The shell owns everything cosmetic/mechanical *around* the sim: countdown, settings,
+menus, scoring, persistence. The sim owns everything that must be replay-deterministic.
+
+## Golden rules (breaking these breaks the game silently)
+
+1. **Sim purity.** `src/sim/` imports nothing outside `src/sim/`. Enforced by
+   `npm run check` (`tools/check-imports.js`). Violating this breaks replay
+   determinism and headless tests.
+2. **Replay determinism.** Same seed + same input log ⇒ byte-identical state.
+   `hashState` (in `sim/rng.js`) includes `pinned` and `collected`. Any new sim
+   state that affects behavior must join the hash. `runReplay` accepts legacy
+   `{t, intent}` and canonical `{t, dir}` entries; it needs an explicit
+   `maxTicks` for immortal/pinned worlds.
+3. **Canonical orientation (RC5).** The sim's only turn language is an absolute
+   direction index via `applyHeading(state, absIdx)` — fail-fast `RangeError` on
+   bad input. Relative intent names never cross the sim boundary. `TravelFrame`
+   is display-only: only `camera.js`, `scene.js`, `snake-body.js`, `main.js` may
+   import `gl/frame.js`.
+4. **Walls are panels; default outcome is kill.** Walls are 2D *panels* —
+   groups of cells sharing one fixed coordinate on a declared `axis`, joined to
+   cells by `state.cellPanel` (built once at world creation from frozen
+   descriptor data → replay-safe by construction; legacy axis-less descriptors
+   get auto-detected panels via `sim/walls.js`). Per-cell outcome resolves
+   **safe / stop / kill**: per-block zone > per-group flag (`hazard`, or legacy
+   `lethal`) > per-level `hazardPolicy` (unlabeled groups only) > default
+   'kill'. `safe` walls are pass-through (not solid); `stop` walls bump+pin in
+   every mode (no shield spent). Doors are unaffected by wall flags.
+5. **View-only features stay view-only.** Ghosting, countdown, camera smoothing,
+   settings toggles must never touch sim state or the replay log.
+   **Ghost rule (LOCKED + implemented 2026-12-09):** ghosting is whole-panel,
+   gated on panel orientation — only panels whose plane is perpendicular to the
+   front/back (travel) axis or the up/down axis may ghost; **side-axis panels
+   never ghost, ever.** An eligible panel dissolves as a sheet once any cell
+   enters the behind-and-above wedge (panel-level hysteresis); contact
+   protection stays per-cell; the per-cell wedge remains the fallback for
+   panel-less geometry. This kills the ragged per-cube cutouts on side walls.
+6. **Registry mirrors tuning, never owns it.** `src/defs/*` read
+   `PICKUP_TUNING`/`TUNING` for display stats; sim exports stay untouched. After
+   adding an entity def, run `node tools/gen-registry.mjs`.
+7. **Shared art = single source of truth.** Item appearance comes from
+   `src/view/item-art.js` (`ITEM_ART`, `drawItemIcon`, `buildItemMesh`). The
+   encyclopedia and 3D meshes both derive from it. Unknown pickup kinds warn once
+   and fall back to fruit color.
+8. **Split-pool currency.** Global score is the derived sum of per-level bests
+   (never stored separately); credits are a separate pool. Score banks only on
+   level completion (`state.won`) — dying discards the run's points. Credits are
+   read from `outcome.reward.credits` (nested under `reward`).
+9. **Slowdown is snake-local.** Per-entity tick divider (`SLOWDOWN_DIV`), never a
+   global clock change.
+10. **Arena options are frozen per world.** Rules (wall lethality, starvation,
+    self-collision) are fixed at world creation — replay-safe by construction.
+
+## Commands
+
+```
+npm test                 # node --test (all suites)
+npm run check            # check-imports (sim purity) + check-shaders
+npm start                # dev server on 0.0.0.0, prints LAN URL (tools/serve.js)
+npm run play             # same, opens browser
+npm run diag             # browser diagnostics helper
+
+node test/<name>.test.js       # single suite (e.g. node test/ghost.test.js)
+REPLAY_TICKS=15 node test/replay.test.js   # sandbox-friendly replay budget
+node tools/gen-registry.mjs    # regenerate src/defs/index.js (validates defs)
+node tools/probe-camera.mjs    # each probe prints JSON with allOK:true
+node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
+```
+
+- Diagnostics hook: `globalThis.__serpentine` in the browser (phase, state, scene,
+  inputLog, levelId, progress, replay(), level()). Dev-only URL flag `?level=N`
+  bypasses the unlock chain.
+- Settings persistence keys: `serpentine.invertV`, `serpentine.slowMode`,
+  `serpentine.ghostMode`, `serpentine.floorGrid`, plus `serpentine.progress`
+  (progress store).
+- Known environment quirks: autopilot/replay suites can exceed sandbox CPU caps
+  (use `REPLAY_TICKS=15`); run them on real hardware for full budgets.
+
+## Decisions log (do not re-litigate without new evidence)
+
+**Camera & framing**
+- Aspect-aware FOV is a *continuous formula* (`H_MIN=33°`, `MAX_V_HALF=46°` policy
+  bounds in `gl/camera.js`), not per-device presets. Desktop stays bit-identical.
+- Camera is deterministic and grid-snapped with constant motion. **Rejected:**
+  camera pull-in (motion sickness, blocks map); half-height walls (choppy, visual
+  stress); x-ray snake (rooms too small to see inside anyway).
+
+**Occlusion ghosting** (`src/view/ghost.js`, view-only)
+- **Travel-axis wedge rule** (locked 2026-12-09, supersedes the 2026-12-08
+  camera-axis plane): a cell ghosts iff it is BOTH behind the head along the
+  direction of travel AND above it along the carried `TravelFrame` up axis —
+  the behind-and-above wedge. That wedge is exactly where the follow camera
+  (behind-and-above, `eye = head − fwd·dist + up·height`) can be occluded, so
+  ghosting it un-hides the snake without ever touching a wall ahead. Travel-
+  relative (not camera-axis) ⇒ the cut is grid-aligned and lag-free, and vertical
+  motion is identical to horizontal ("behind" is always −fwd, "above" always +up).
+  **Rejected:** camera-axis plane (delayed + angled cut, camera lags the head);
+  behind-OR-above (ghosts forward-above walls, breaks forward opacity).
+- **Whole-panel ghosting, orientation-gated** (locked + implemented 2026-12-09):
+  a panel ghosts as a sheet only if its plane is perpendicular to the travel or
+  up axis; **side-axis panels never ghost** (kills the ragged per-cube cutouts).
+  Panel-level hysteresis (any cell in wedge → sheet; none past deadband → solid);
+  contact protection stays per-cell; the per-cell wedge remains the fallback for
+  panel-less geometry. The 5×5 door opening in Level 2 stays readable (hole
+  cells are absent from the wall set — regression-tested in `test/ghost.test.js`).
+- Contact protection: head cell + 26 neighbours never ghost. Hysteresis
+  (`GHOST_BEHIND=0.5` / `GHOST_ABOVE=0.5` enter, `GHOST_EXIT=0.10` exit) +
+  easing (`GHOST_TAU=0.08s`, small because nothing chases a lagging camera)
+  prevent flicker. Two render modes: `wire` lattice (default) and `alpha`,
+  toggled in Settings, persisted.
+- **Shell is an invisible mechanism** (done): the arena box is pure collision/wrap
+  topology — no panels, no lattice. The *visible* boundary is wall cells ("line it
+  with walls"), and a proximity wire-grid (`src/view/shell.js`, fades in within 3
+  cells, never full opacity) is the boundary cue. A boundary hit is a distinct
+  `'bounds'` death cause that shields do NOT absorb (unavoidable); sandbox is
+  stop+pin, wrapped has no boundary.
+- **Level design: oversize the shell.** When designing a level, keep the shell
+  sufficiently OUTSIDE the furthest wall dimensions so a snake hugging the visible
+  wall boundary never accidentally triggers the boundary grid/death. The visible
+  walls are the real edge; the shell is a safety-net backstop.
+- **Floor grid is a spatial reference, not the shell.** Faint per-cell lines
+  (alpha 0.09), toggle-able in Settings (`scene.floorGrid`, persisted as
+  `serpentine.floorGrid`).
+
+**Game rules & progression**
+- Hybrid win detection: sim detects completion, shell executes the outcome.
+- Declarative goals: `eat` / `reach` / `collect` / `anyOf`.
+- Starvation OFF: hunger clock keeps running (score-modifier hook reserved) but
+  tail shedding is disabled — the body never unnaturally disappears.
+- Self-collision OFF: body pass-through (ring/sandbox behavior).
+- Shield fix is a "pinned" latch in sim state (deterministic, replay-safe).
+- Countdown is shell-side only (800ms per digit, GO at 2400ms); it accepts
+  pre-steering, logged at tick 0.
+
+**UI/UX**
+- Main menu is a vertical stack, controller/keyboard-friendly, **no PLAY button**
+  (LEVELS is the primary action; Enter/Space confirms the highest unlocked level,
+  but never while a submenu is open).
+- RESTART PROGRESS lives inside Settings (two-step confirm, not `window.confirm`).
+- Encyclopedia: grouped by display fit, live-animated previews, arrow pagination
+  (‹ ›), never scrolls (auto-fits viewport).
+- Entity registry: one file per entity in `src/defs/` + generator script
+  (zero-touch automation). Registry mirrors tuning (safer, smaller blast radius).
+
+## Current state & open work
+
+Read **`TODO.md`** for the authoritative running log. As of this writing:
+- Done: Phases 0–6, RC1–RC5, Phases A–E, camera aspect fix, ghosting (kernel +
+  render + settings toggle + persistence), settings submenu wiring, shell-rendering
+  removal (invisible shell + proximity wire-grid + floor-grid toggle), snake body
+  twist fix, **panel walls** (`sim/walls.js` + three-way safe/stop/kill hierarchy
+  + whole-panel ghost rule).
+- Open: Shop UI (credits have no sink yet), narrative/story field, real-device
+  mobile camera testing.
+
+## Maintaining this file
+
+- Keep it under ~250 lines. New deep-dives go to `docs/<topic>.md` with a pointer
+  here.
+- Every settled decision worth remembering gets one line in the decisions log.
+- Update `TODO.md` as work lands; update this file when an invariant or command
+  changes.
