@@ -7,17 +7,97 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, hashState } from '../src/sim/world.js';
 import { runReplay } from '../src/sim/replay.js';
-import { LEVELS, LEVEL1, LEVEL2, levelById, worldOptionsFor } from '../src/sim/levels.js';
+import { LEVELS, REALMS, TUT1, TUT2, TUT3, TUT4, TUT5, TUT6, VOID1, LEVEL1, LEVEL2, levelById, realmById, worldOptionsFor } from '../src/sim/levels.js';
 import { makeZone } from '../src/sim/zones.js';
 import { idxOf, idxX } from '../src/sim/arena.js';
 import { keyX, keyY, keyZ } from '../src/sim/constants.js';
 
 test('LEVELS registry is ordered and lookup works', () => {
-  assert.equal(LEVELS.length, 2);
-  assert.equal(LEVELS[0].id, 'level1');
-  assert.equal(LEVELS[1].id, 'level2');
+  // Tutorial realm first (6 levels), then the validation blank, then the
+  // classic crystal realm.
+  assert.equal(LEVELS.length, 9);
+  assert.equal(LEVELS[0].id, 'tut1');
+  assert.equal(LEVELS[6].id, 'void1');
+  assert.equal(LEVELS[7].id, 'level1');
+  assert.equal(LEVELS[8].id, 'level2');
   assert.equal(levelById('level2'), LEVEL2);
+  assert.equal(levelById('tut4'), TUT4);
   assert.equal(levelById('nope'), null);
+});
+
+test('REALMS group every level exactly once and chain linearly', () => {
+  const ids = REALMS.flatMap((r) => r.levels);
+  assert.equal(ids.length, LEVELS.length);
+  assert.equal(new Set(ids).size, ids.length, 'no level in two realms');
+  for (const id of ids) assert.ok(levelById(id), `realm references unknown level ${id}`);
+  // Every level's outcomes chain to a level that exists (or null = end).
+  for (const lvl of LEVELS) {
+    for (const outcome of Object.values(lvl.outcomes)) {
+      assert.ok(outcome.nextLevel === null || levelById(outcome.nextLevel),
+        `${lvl.id} outcome chains to unknown level`);
+    }
+  }
+  // The tutorial realm is first and its first level is the default unlock.
+  assert.equal(REALMS[0].id, 'tutorial');
+  assert.equal(realmById('tutorial'), REALMS[0]);
+  assert.equal(realmById('nope'), null);
+});
+
+test('tutorial levels declare realm + an outcome each', () => {
+  const tut = [TUT1, TUT2, TUT3, TUT4, TUT5, TUT6];
+  for (const lvl of tut) {
+    assert.equal(lvl.realm, 'tutorial', `${lvl.id} must be in the tutorial realm`);
+    assert.ok(lvl.outcomes.clear || lvl.outcomes.collect, `${lvl.id} needs an outcome`);
+  }
+  assert.equal(VOID1.realm, 'validation');
+  assert.equal(LEVEL1.realm, 'crystal');
+  assert.equal(LEVEL2.realm, 'crystal');
+});
+
+test('explicit body: createWorld lays the snake in the given shape', () => {
+  const s = createWorld(worldOptionsFor(TUT2, { seed: 3 }));
+  assert.equal(s.body.length, TUT2.body.length);
+  assert.deepEqual(s.body, TUT2.body, 'body matches the descriptor shape');
+  // Occupancy agrees with the body.
+  for (let i = 0; i < s.body.length; i++) {
+    const k = s.body[i];
+    const idx = idxOf(s.arena, keyX(k), keyY(k), keyZ(k));
+    assert.equal(s.occ[idx], i + 1);
+  }
+});
+
+test('explicit crystals: createWorld places them deterministically', () => {
+  const s = createWorld(worldOptionsFor(TUT3, { seed: 5 }));
+  for (const c of TUT3.crystals) {
+    const idx = idxOf(s.arena, c.x, c.y, c.z);
+    assert.ok(s.crystals.has(idx), `crystal at ${c.x},${c.y},${c.z} must exist`);
+    assert.equal(s.crystalMap[idx], 1);
+  }
+});
+
+test('reachCrystal goal: head in the crystal cell wins, elsewhere does not', () => {
+  // Goal crystal directly ahead of the spawn: one step wins.
+  const s = createWorld({
+    seed: 7,
+    arena: TUT1.arena,
+    zones: TUT1.zones,
+    crystals: [{ x: 15, y: 7, z: 10 }],
+    goal: { type: 'reachCrystal', x: 15, y: 7, z: 10, via: 'clear' },
+  });
+  step(s); // head 14 -> 15 enters the crystal cell
+  assert.ok(s.won, 'reaching the crystal must win');
+  assert.equal(s.won.via, 'clear');
+
+  // A crystal far away never wins.
+  const s2 = createWorld({
+    seed: 7,
+    arena: TUT1.arena,
+    zones: TUT1.zones,
+    crystals: [{ x: 2, y: 3, z: 4 }],
+    goal: { type: 'reachCrystal', x: 2, y: 3, z: 4, via: 'clear' },
+  });
+  for (let i = 0; i < 5; i++) step(s2);
+  assert.ok(!s2.won);
 });
 
 test('LEVEL2 architecture is consistent (walls + door partition the wall plane)', () => {

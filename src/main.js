@@ -8,7 +8,7 @@
 
 import { createWorld, step, applyIntent, applyHeading, currentTickMs, levelOf, setSnakeDiv, useItem } from './sim/world.js';
 import { TUNING, DIRS } from './sim/constants.js';
-import { LEVELS, levelById, worldOptionsFor } from './sim/levels.js';
+import { LEVELS, REALMS, levelById, worldOptionsFor } from './sim/levels.js';
 import {
   loadProgress, saveProgress, resetProgress, globalScore, isUnlocked,
   bankWin, creditItem,
@@ -277,8 +277,10 @@ function boot() {
 
   function toAttract() {
     phase = 'attract';
-    // The attract demo always runs the classic Level-1 arena, goal-free.
-    state = createWorld(worldOptionsFor(LEVELS[0], { seed: (Date.now() & 0x7fffffff) || 7, mode, goal: null }));
+    // The attract demo always runs the classic Level-1 arena (the original
+    // crystal arena), goal-free — a fixed showcase independent of progression.
+    const demo = levelById('level1') ?? LEVELS[0];
+    state = createWorld(worldOptionsFor(demo, { seed: (Date.now() & 0x7fffffff) || 7, mode, goal: null }));
     inputLog = [];
     steerFrame.reset();
     virtualDir = 0;
@@ -304,25 +306,36 @@ function boot() {
     const elLevels = doc.getElementById('menu-levels');
     if (!elLevels) return;
     elLevels.textContent = '';
-    for (const lvl of LEVELS) {
-      const unlocked = isUnlocked(progress, lvl.id);
-      const btn = doc.createElement('button');
-      btn.type = 'button';
-      btn.className = 'toggle level-btn';
-      if (unlocked) {
-        const best = progress.bests[lvl.id];
-        btn.textContent = `${lvl.name}${Number.isFinite(best) ? ` — BEST ${best}` : ''}`;
-        btn.addEventListener('click', () => {
-          if (phase !== 'attract') return;
-          levelDef = lvl;
-          startGame();
-        });
-      } else {
-        btn.textContent = '??? — LOCKED';
-        btn.disabled = true;
-        btn.classList.add('locked');
+    // Realm-grouped level select: one header per realm, level buttons under it.
+    // A realm whose first level is locked shows as a locked header.
+    for (const realm of REALMS) {
+      const realmLevels = realm.levels.map((id) => levelById(id)).filter(Boolean);
+      if (realmLevels.length === 0) continue;
+      const anyUnlocked = realmLevels.some((l) => isUnlocked(progress, l.id));
+      const header = doc.createElement('div');
+      header.className = 'realm-header';
+      header.textContent = anyUnlocked ? realm.name.toUpperCase() : '??? — LOCKED';
+      elLevels.appendChild(header);
+      for (const lvl of realmLevels) {
+        const unlocked = isUnlocked(progress, lvl.id);
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.className = 'toggle level-btn';
+        if (unlocked) {
+          const best = progress.bests[lvl.id];
+          btn.textContent = `${lvl.name}${Number.isFinite(best) ? ` — BEST ${best}` : ''}`;
+          btn.addEventListener('click', () => {
+            if (phase !== 'attract') return;
+            levelDef = lvl;
+            startGame();
+          });
+        } else {
+          btn.textContent = '??? — LOCKED';
+          btn.disabled = true;
+          btn.classList.add('locked');
+        }
+        elLevels.appendChild(btn);
       }
-      elLevels.appendChild(btn);
     }
   }
 

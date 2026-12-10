@@ -23,7 +23,7 @@ const VERSION = 1;
 export function defaultProgress() {
   return {
     version: VERSION,
-    unlocked: ['level1'],
+    unlocked: ['tut1'],
     bests: {},
     credits: 0,
     upgrades: [],

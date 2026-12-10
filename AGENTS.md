@@ -11,7 +11,7 @@ Work log / phase history lives in **`TODO.md`** — read it for current state.
 
 | Path | Owns | Must never |
 |---|---|---|
-| `src/sim/` | Pure game logic: `world.js` (state, collision, goals), `arena.js` (torus dims + idx helpers), `walls.js` (2D wall panels + safe/stop/kill resolution), `levels.js` (level descriptors), `zones.js`, `bfs.js`, `autopilot.js`, `replay.js`, `rng.js`, `constants.js`, `seams.js` | import anything from `view/`, `ui/`, `gl/`, DOM, or `localStorage` |
+| `src/sim/` | Pure game logic: `world.js` (state, collision, goals), `arena.js` (torus dims + idx helpers), `walls.js` (2D wall panels + safe/stop/kill resolution), `levels.js` (level descriptors + realm grouping), `zones.js`, `bfs.js`, `autopilot.js`, `replay.js`, `rng.js`, `constants.js`, `seams.js` | import anything from `view/`, `ui/`, `gl/`, DOM, or `localStorage` |
 | `src/gl/` | WebGL plumbing: `frame.js` (TravelFrame), `camera.js` (PathCamera), `shaders.js`, `math3d.js`, `glutil.js` | mutate sim state |
 | `src/view/` | Rendering: `scene.js` (frame driver target), `arena.js` (geometry builders), `snake-body.js`, `item-art.js` (shared item art), `ghost.js` (occlusion ghosting kernel), `shell.js` (shell proximity wire-grid), `particles.js` | touch sim state (read-only ok) |
 | `src/ui/` | DOM overlays: `main.js`-facing `overlays.js`, `hud.js`, `controls.js`, `encyclopedia.js` | import sim internals beyond public API |
@@ -149,7 +149,7 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
 
 **Game rules & progression**
 - Hybrid win detection: sim detects completion, shell executes the outcome.
-- Declarative goals: `eat` / `reach` / `collect` / `anyOf`.
+- Declarative goals: `eat` / `reach` / `collect` / `reachCrystal` / `anyOf`.
 - Starvation OFF: hunger clock keeps running (score-modifier hook reserved) but
   tail shedding is disabled — the body never unnaturally disappears.
 - Self-collision OFF: body pass-through (ring/sandbox behavior).
@@ -166,6 +166,10 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
   (‹ ›), never scrolls (auto-fits viewport).
 - Entity registry: one file per entity in `src/defs/` + generator script
   (zero-touch automation). Registry mirrors tuning (safer, smaller blast radius).
+- Level select is grouped by **realm** (`REALMS` in `levels.js`): a realm header
+  per group with its level buttons beneath; a realm with nothing unlocked shows
+  "??? — LOCKED". Label is **realm** (not "world") to avoid sim `createWorld`/
+  `WorldState` terminology collision.
 
 ## Current state & open work
 
@@ -174,7 +178,9 @@ Read **`TODO.md`** for the authoritative running log. As of this writing:
   render + settings toggle + persistence), settings submenu wiring, shell-rendering
   removal (invisible shell + proximity wire-grid + floor-grid toggle), snake body
   twist fix, **panel walls** (`sim/walls.js` + three-way safe/stop/kill hierarchy
-  + whole-panel ghost rule).
+  + whole-panel ghost rule), **tutorial realm** (realm-grouped level select,
+  TUT1–TUT6 + VOID1 + LEVEL1–LEVEL2, explicit body/crystals/pickups, `reachCrystal`
+  goal, `crystalSpawn` suppression).
 - Open: Shop UI (credits have no sink yet), narrative/story field, real-device
   mobile camera testing.
 

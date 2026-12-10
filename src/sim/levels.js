@@ -1,8 +1,13 @@
 /**
  * Level descriptors: declarative content for every level — arena, zones,
- * doors, walls, explicit key/item/shard placements, spawn cell, the goal
- * descriptor evaluated by the sim, and the branching outcome map the shell
- * applies on completion (via tag -> {nextLevel, reward}).
+ * doors, walls, explicit key/item/shard/crystal placements, spawn cell, the
+ * goal descriptor evaluated by the sim, and the branching outcome map the
+ * shell applies on completion (via tag -> {nextLevel, reward}).
+ *
+ * Levels are grouped into REALMS (themed chapters). `REALMS` is the display
+ * order for the level select; `LEVELS` stays a flat progression list. The
+ * tutorial realm teaches one mechanic per level; the validation realm is a
+ * deliberately empty world used to exercise navigation and the realm system.
  *
  * The sim stays pure: descriptors are frozen data, and createWorld consumes
  * them through worldOptionsFor(). Nothing here touches DOM/WebGL/storage.
@@ -11,8 +16,27 @@
 
 import { makeArena, LEVEL1 as LEVEL1_ARENA, idxOf } from './arena.js';
 import { LEVEL1_ZONES, makeZone } from './zones.js';
+import { cellKey } from './constants.js';
 
 const LEVEL2_ARENA = makeArena(42, 26, 42);
+
+/** Small open tutorial arena (20 x 14 x 20) — room to learn, no clutter. */
+const TUT_ARENA = makeArena(20, 14, 20);
+
+/** Validation arena: an empty world to prove navigation + realm plumbing. */
+const VOID_ARENA = makeArena(24, 16, 24);
+
+/** One zone covering the whole tutorial arena, unlimited fruit stock. */
+const TUT_ZONES = Object.freeze([
+  makeZone({
+    name: 'arena',
+    x0: 0, y0: 0, z0: 0,
+    x1: TUT_ARENA.x - 1, y1: TUT_ARENA.y - 1, z1: TUT_ARENA.z - 1,
+    inset: 1,
+    concurrent: 3,
+    stock: Infinity,
+  }),
+]);
 
 /**
  * Level 2 architecture: a full interior wall at x=21 (the plane midpoint)
@@ -41,6 +65,65 @@ function buildLevel2Architecture() {
 
 const LEVEL2_ARCH = buildLevel2Architecture();
 
+// ---------------------------------------------------------------------------
+// Tutorial realm — one mechanic per level, escalating only in what's new.
+// ---------------------------------------------------------------------------
+
+/**
+ * T2 — the looped snake. A longer starting body laid in a closed rectangular
+ * loop AROUND the fruit: the player must think about how to reach it without
+ * tangling. Stop walls ring the play area so bumps are recoverable (containment
+ * lesson). The head sits at the loop's top-right corner facing +x (the sim's
+ * default heading) into open space, so the first move is never into the body.
+ * The path is traced as ONE connected chain (head first), head at (x1,z0).
+ */
+function buildTutLoopBody() {
+  // Rectangle corners (x,z) at y=7. Interior centre (~10, ~8.5) holds the fruit.
+  const x0 = 7, x1 = 13, z0 = 6, z1 = 11, y = 7;
+  const cells = [];
+  // Top edge, head-first right->left: (x1,z0) .. (x0,z0)
+  for (let x = x1; x >= x0; x--) cells.push([x, z0]);
+  // Left edge down: (x0, z0+1) .. (x0, z1)
+  for (let z = z0 + 1; z <= z1; z++) cells.push([x0, z]);
+  // Bottom edge left->right: (x0+1, z1) .. (x1, z1)
+  for (let x = x0 + 1; x <= x1; x++) cells.push([x, z1]);
+  // Right edge up: (x1, z1-1) .. (x1, z0+1)
+  for (let z = z1 - 1; z >= z0 + 1; z--) cells.push([x1, z]);
+  return cells.map(([x, z]) => cellKey(x, y, z));
+}
+
+/** T3 — a crystal cluster the fruit is placed around (route-around lesson). */
+const TUT3_CRYSTALS = Object.freeze([
+  { x: 10, y: 7, z: 10 }, { x: 11, y: 7, z: 10 }, { x: 10, y: 7, z: 11 },
+  { x: 11, y: 7, z: 11 }, { x: 10, y: 8, z: 10 }, { x: 11, y: 8, z: 11 },
+]);
+
+/** T4 — a FULL crystal curtain at one x coordinate (every y, every z). It
+ *  divides the arena, so the ring phase is the only way through: outside a
+ *  ring the curtain is lethal, inside it the cells are feed. */
+function buildTutCurtain(a, x) {
+  const cells = [];
+  for (let z = 0; z < a.z; z++)
+    for (let y = 0; y < a.y; y++)
+      cells.push({ x, y, z });
+  return cells;
+}
+
+/** T5 — full-height stop-wall pillars at (x,z) spots: recoverable obstacles
+ *  (bump + pin, never death). One planar group per pillar (shared x). */
+function buildTutPillarWalls(positions) {
+  const a = TUT_ARENA;
+  return positions.map(([px, pz]) => {
+    const cells = [];
+    for (let y = 0; y < a.y; y++) cells.push(idxOf(a, px, y, pz));
+    return { cells: Int32Array.from(cells), axis: 'x', hazard: 'stop' };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Level descriptors
+// ---------------------------------------------------------------------------
+
 /**
  * Level 1 — the classic crystal arena (doubled to 30x20x30), now with a goal
  * (eat 12 fruit) and a tutorial SHIELD consumable placed in the arena.
@@ -48,6 +131,7 @@ const LEVEL2_ARCH = buildLevel2Architecture();
 export const LEVEL1 = Object.freeze({
   id: 'level1',
   name: 'Crystal Arena',
+  realm: 'crystal',
   arena: LEVEL1_ARENA,
   zones: LEVEL1_ZONES,
   doors: [],
@@ -69,6 +153,7 @@ export const LEVEL1 = Object.freeze({
 export const LEVEL2 = Object.freeze({
   id: 'level2',
   name: 'The Gate',
+  realm: 'crystal',
   arena: LEVEL2_ARENA,
   zones: Object.freeze([
     makeZone({ name: 'roomA', x0: 0, y0: 0, z0: 0, x1: 20, y1: 25, z1: 41, inset: 1, concurrent: 3, stock: 12 }),
@@ -86,12 +171,240 @@ export const LEVEL2 = Object.freeze({
   }),
 });
 
-/** All levels in progression order. */
-export const LEVELS = Object.freeze([LEVEL1, LEVEL2]);
+/** T1 — First Light: eat 5 fruit in an empty box. Nothing to die to. */
+export const TUT1 = Object.freeze({
+  id: 'tut1',
+  name: 'First Light',
+  realm: 'tutorial',
+  arena: TUT_ARENA,
+  zones: TUT_ZONES,
+  doors: [],
+  walls: [],
+  keys: [],
+  items: [],
+  shards: [],
+  crystals: [],
+  crystalSpawn: false,
+  goal: Object.freeze({ type: 'eat', zone: 'arena', count: 5, via: 'clear' }),
+  outcomes: Object.freeze({
+    clear: Object.freeze({ nextLevel: 'tut2', reward: Object.freeze({ credits: 20 }) }),
+  }),
+});
+
+/** T2 — The Long Snake: a looped starting body around the fruit; stop walls. */
+export const TUT2 = Object.freeze({
+  id: 'tut2',
+  name: 'The Long Snake',
+  realm: 'tutorial',
+  arena: TUT_ARENA,
+  zones: TUT_ZONES,
+  doors: [],
+  walls: Object.freeze(buildStopRing(TUT_ARENA, 4)),
+  keys: [],
+  items: [],
+  shards: [],
+  crystals: [],
+  crystalSpawn: false,
+  body: buildTutLoopBody(),
+  goal: Object.freeze({ type: 'eat', zone: 'arena', count: 5, via: 'clear' }),
+  outcomes: Object.freeze({
+    clear: Object.freeze({ nextLevel: 'tut3', reward: Object.freeze({ credits: 25 }) }),
+  }),
+});
+
+/** T3 — Dangerous Crystals: eat fruit placed around a crystal cluster. */
+export const TUT3 = Object.freeze({
+  id: 'tut3',
+  name: 'Dangerous Crystals',
+  realm: 'tutorial',
+  arena: TUT_ARENA,
+  zones: TUT_ZONES,
+  doors: [],
+  walls: [],
+  keys: [],
+  items: [],
+  shards: [],
+  crystals: TUT3_CRYSTALS,
+  crystalSpawn: false,
+  goal: Object.freeze({ type: 'eat', zone: 'arena', count: 5, via: 'clear' }),
+  outcomes: Object.freeze({
+    clear: Object.freeze({ nextLevel: 'tut4', reward: Object.freeze({ credits: 30 }) }),
+  }),
+});
+
+/** T4 — The Ring: reach the far crystal through a curtain; ring before it. */
+export const TUT4 = Object.freeze({
+  id: 'tut4',
+  name: 'The Ring',
+  realm: 'tutorial',
+  arena: TUT_ARENA,
+  zones: TUT_ZONES,
+  doors: [],
+  walls: [],
+  keys: [],
+  items: [],
+  shards: [],
+  // A FULL crystal curtain at x=16 divides the arena; the goal crystal burns
+  // at x=18 beyond it. The ring (placed at x=15, one step ahead of the spawn)
+  // is the only way through: outside a ring the curtain is lethal, inside it
+  // the cells are feed.
+  crystals: Object.freeze([...buildTutCurtain(TUT_ARENA, 16), { x: 18, y: 7, z: 10 }]),
+  pickups: Object.freeze([{ kind: 'ring', x: 15, y: 7, z: 10 }]),
+  crystalSpawn: false,
+  goal: Object.freeze({ type: 'reachCrystal', x: 18, y: 7, z: 10, via: 'clear' }),
+  outcomes: Object.freeze({
+    clear: Object.freeze({ nextLevel: 'tut5', reward: Object.freeze({ credits: 40 }) }),
+  }),
+});
+
+/** T5 — Slow Waters: a wide fast chamber; chill berry; stop-wall pillars. */
+export const TUT5 = Object.freeze({
+  id: 'tut5',
+  name: 'Slow Waters',
+  realm: 'tutorial',
+  arena: TUT_ARENA,
+  zones: TUT_ZONES,
+  doors: [],
+  // Full-height stop-wall pillars between spawn and goal: bumping one is a
+  // recoverable pin, never death (the recovery lesson).
+  walls: Object.freeze(buildTutPillarWalls([[15, 8], [15, 13], [16, 11], [16, 15], [17, 13]])),
+  keys: [],
+  items: [],
+  shards: [],
+  crystals: Object.freeze([{ x: 17, y: 7, z: 16 }]),
+  // Chill berry just ahead of the spawn: slows the snake for precise pillar
+  // navigation (the "slow waters" lesson). Goal crystal at the far corner.
+  pickups: Object.freeze([{ kind: 'chill', x: 15, y: 7, z: 10 }]),
+  crystalSpawn: false,
+  goal: Object.freeze({ type: 'reachCrystal', x: 17, y: 7, z: 16, via: 'clear' }),
+  outcomes: Object.freeze({
+    clear: Object.freeze({ nextLevel: 'tut6', reward: Object.freeze({ credits: 40 }) }),
+  }),
+});
+
+/** T6 — The Vault: key + door + shard (the gate concept, tutorial scale). */
+export const TUT6 = Object.freeze({
+  id: 'tut6',
+  name: 'The Vault',
+  realm: 'tutorial',
+  arena: TUT_ARENA,
+  zones: Object.freeze([
+    makeZone({ name: 'roomA', x0: 0, y0: 0, z0: 0, x1: 9, y1: 13, z1: 19, inset: 1, concurrent: 3, stock: 8 }),
+    makeZone({ name: 'roomB', x0: 11, y0: 0, z0: 0, x1: 19, y1: 13, z1: 19, inset: 1, concurrent: 3, stock: 8 }),
+  ]),
+  walls: Object.freeze([buildVaultWall(TUT_ARENA)]),
+  doors: Object.freeze([{ id: 'vault', cells: Int32Array.from(buildVaultDoor(TUT_ARENA)) }]),
+  keys: Object.freeze([{ keyId: 'vault', x: 5, y: 7, z: 10 }]),
+  items: [],
+  shards: Object.freeze([{ x: 16, y: 7, z: 10 }]),
+  crystals: [],
+  crystalSpawn: false,
+  spawn: Object.freeze({ x: 4, y: 7, z: 10 }),
+  goal: Object.freeze({ type: 'collect', kind: 'shard', via: 'collect' }),
+  outcomes: Object.freeze({
+    collect: Object.freeze({ nextLevel: 'void1', reward: Object.freeze({ credits: 60 }) }),
+  }),
+});
+
+/** V1 — The Blank: an empty world to validate navigation + the realm system. */
+export const VOID1 = Object.freeze({
+  id: 'void1',
+  name: 'The Blank',
+  realm: 'validation',
+  arena: VOID_ARENA,
+  zones: Object.freeze([
+    makeZone({ name: 'void', x0: 0, y0: 0, z0: 0, x1: VOID_ARENA.x - 1, y1: VOID_ARENA.y - 1, z1: VOID_ARENA.z - 1, inset: 1, concurrent: 3, stock: Infinity }),
+  ]),
+  doors: [],
+  walls: [],
+  keys: [],
+  items: [],
+  shards: [],
+  crystals: [],
+  crystalSpawn: false,
+  goal: Object.freeze({ type: 'eat', zone: 'void', count: 3, via: 'clear' }),
+  outcomes: Object.freeze({
+    clear: Object.freeze({ nextLevel: null, reward: Object.freeze({ credits: 0 }) }),
+  }),
+});
+
+/**
+ * Build a stop-wall ring (perimeter) at inset `d` around arena `a` as FOUR
+ * planar wall groups (a wall panel must be planar — all cells share one
+ * coordinate on the declared axis — so a 3D ring is split into its four
+ * sides). Returns an array of wall-group descriptors; spread into `walls`.
+ */
+function buildStopRing(a, d) {
+  const x1 = a.x - 1 - d, z1 = a.z - 1 - d;
+  const front = [], back = [], left = [], right = [];
+  // Front (z=d) and back (z=z1) span the full x range incl. corners.
+  for (let x = d; x <= x1; x++) {
+    for (let y = 0; y < a.y; y++) {
+      front.push(idxOf(a, x, y, d));
+      back.push(idxOf(a, x, y, z1));
+    }
+  }
+  // Left (x=d) and right (x=x1) fill between the corners (z=d+1..z1-1).
+  for (let z = d + 1; z <= z1 - 1; z++) {
+    for (let y = 0; y < a.y; y++) {
+      left.push(idxOf(a, d, y, z));
+      right.push(idxOf(a, x1, y, z));
+    }
+  }
+  return [
+    { cells: Int32Array.from(front), axis: 'z', hazard: 'stop' },
+    { cells: Int32Array.from(back), axis: 'z', hazard: 'stop' },
+    { cells: Int32Array.from(left), axis: 'x', hazard: 'stop' },
+    { cells: Int32Array.from(right), axis: 'x', hazard: 'stop' },
+  ];
+}
+
+/** The vault's dividing wall (x=10 plane) minus the door hole. */
+function buildVaultWall(a) {
+  const cells = [];
+  for (let z = 0; z < a.z; z++) {
+    for (let y = 0; y < a.y; y++) {
+      const isDoor = y >= 5 && y <= 9 && z >= 8 && z <= 12;
+      if (!isDoor) cells.push(idxOf(a, 10, y, z));
+    }
+  }
+  return { cells: Int32Array.from(cells), axis: 'x', hazard: 'kill' };
+}
+
+/** The vault door hole cells (3x5 opening in the x=10 plane). */
+function buildVaultDoor(a) {
+  const cells = [];
+  for (let z = 8; z <= 12; z++) {
+    for (let y = 5; y <= 9; y++) cells.push(idxOf(a, 10, y, z));
+  }
+  return cells;
+}
+
+// ---------------------------------------------------------------------------
+// Registries
+// ---------------------------------------------------------------------------
+
+/** All levels in progression order (flat). Tutorial first, then validation. */
+export const LEVELS = Object.freeze([TUT1, TUT2, TUT3, TUT4, TUT5, TUT6, VOID1, LEVEL1, LEVEL2]);
+
+/**
+ * Realm metadata: display order + labels for the level select. Each realm
+ * groups levels by `realm` field; `next` chains realm completion.
+ */
+export const REALMS = Object.freeze([
+  Object.freeze({ id: 'tutorial', name: 'Tutorial', levels: Object.freeze(['tut1', 'tut2', 'tut3', 'tut4', 'tut5', 'tut6']) }),
+  Object.freeze({ id: 'validation', name: 'The Void', levels: Object.freeze(['void1']) }),
+  Object.freeze({ id: 'crystal', name: 'Crystal', levels: Object.freeze(['level1', 'level2']) }),
+]);
 
 /** Look up a level descriptor by id, or null. */
 export function levelById(id) {
   return LEVELS.find((l) => l.id === id) ?? null;
+}
+
+/** Look up a realm descriptor by id, or null. */
+export function realmById(id) {
+  return REALMS.find((r) => r.id === id) ?? null;
 }
 
 /**
@@ -110,6 +423,9 @@ export function worldOptionsFor(level, extra = {}) {
     keys: level.keys,
     items: level.items,
     shards: level.shards ?? [],
+    crystals: level.crystals ?? [],
+    pickups: level.pickups ?? [],
+    body: level.body ?? null,
     goal: level.goal,
     spawn: level.spawn ?? null,
     inventory: { ...(level.inventory ?? {}) },

@@ -258,6 +258,16 @@ html, body {
   cursor: default;
   border-style: dashed;
 }
+/* Realm headers group the level list into themed chapters. */
+.realm-header {
+  margin: 0.9rem 0 0.25rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  color: var(--dim);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding-bottom: 0.2rem;
+}
+.realm-header:first-child { margin-top: 0; }
 /* Main-menu vertical stack (controller/keyboard-friendly). */
 .menu-stack { display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 1rem; }
 .menu-item { display: block; width: 100%; text-align: center; padding: 0.65rem 1rem; }

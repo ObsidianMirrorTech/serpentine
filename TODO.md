@@ -1,10 +1,11 @@
 # Serpentine — Level Framework, Progression & Menus Plan
 
 Running log of upcoming and completed work. Update as phases land.
-Last updated: shell-rendering removal DONE (invisible shell + proximity wire-grid
-boundary cue + floor-grid settings toggle). Phases A/B/C/D/E + settings submenu +
-AGENTS.md (architecture map, golden rules, commands, decisions log) done.
-Remaining: shop UI, narrative, story field, real-device mobile camera testing.
+Last updated: tutorial realm + realm-grouped level select DONE (9 levels across
+3 realms; engine adds explicit body/crystals/pickups, crystalSpawn suppression,
+reachCrystal goal). Phases 0–6, RC5, A–E, panel walls, ghost rewrite, and
+shell-rendering removal all done. Remaining: shop UI, narrative, story field,
+real-device mobile camera testing.
 
 ## Agreed batch (locked 2026-12) — execution phases
 
@@ -518,10 +519,39 @@ SETTINGS SUBMENU (planned, not yet built):
       at all alphas via real MeshBuilder. 108/108 tests, check-imports + check-shaders
       green, probe-camera allOK.
 
+### Tutorial realm + realm-grouped level select  [DONE — 2026-12-09]
+- [x] Realm grouping: `REALMS` (levels.js) groups levels for level select —
+      tutorial → the void → crystal. `refreshMenu` (main.js) renders a realm
+      header per group with level buttons beneath; a realm with nothing unlocked
+      shows "??? — LOCKED". Label is **realm** (not "world") to avoid colliding
+      with sim `createWorld`/`WorldState` terminology.
+- [x] 9 levels, linear chain: TUT1–TUT6 (tutorial), VOID1 (validation),
+      LEVEL1–LEVEL2 (crystal). Fresh-store default unlock is `tut1`.
+- [x] Tutorial wall taxonomy (one idea per level): L1 empty box (eat fruit),
+      L2 stop-wall ring (containment), L3 kill walls (detour), L4 crystal
+      curtain (ring phase required), L5 stop-wall pillars (recovery under speed),
+      L6 vault gate (key + door + shard).
+- [x] Engine additions — all replay-safe (frozen descriptor data, hashState
+      unchanged): `options.body` (explicit starting body — TUT2's looped snake),
+      `options.crystals` (explicit placements — TUT3 cluster, TUT4 curtain, goal
+      beacons), `options.pickups` (explicit `{kind,x,y,z}` — TUT4 ring, TUT5
+      chill), `crystalSpawn: false` (suppresses auto crystal spawn; replay-safe
+      since hashState never included nextCrystalTick), and the `reachCrystal`
+      goal (head entering the goal crystal cell wins; the beacon crystal is safe
+      pass-through — not food, not hazard).
+- [x] Level helpers: `buildTutLoopBody` (connected rectangle chain),
+      `buildStopRing` (4 planar groups), `buildTutCurtain` (full x-plane),
+      `buildTutPillarWalls` (full-height x-axis panels), `buildVaultWall` /
+      `buildVaultDoor`.
+- [x] Playability verified: TUT4 straight-line win with ring (head reaches the
+      beacon), death without it (curtain kills, cause=crystal); TUT5 constructs
+      (70 wall cells, 1 crystal, chill placed, reachCrystal goal).
+- [x] Tests: levels.test.js 15/15 (realm grouping, tutorial assertions, explicit
+      body/crystals, reachCrystal goal). Full suite 142/142, check green.
+
 ### Later (agreed direction, not scheduled)
 - Shop UI (spend credits on upgrades/items) — store + currency ready, UI deferred.
 - Narrative/story content per level (field reserved now).
-- Worlds/regions grouping in level select (field reserved now).
 - RC4 — camera up-vector smoothing (user-hold).
 
 ## Open questions

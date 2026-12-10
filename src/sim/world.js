@@ -200,7 +200,9 @@ export function createWorld(options = {}) {
     slowTicks: 0,
     prismTicks: 0,
     starveTicks: 0,
-    nextCrystalTick: TUNING.CRYSTAL_BASE_EVERY,
+    // Crystal auto-spawn cadence. Tutorial/validation levels set
+    // crystalSpawn:false for clean, curated geometry (Infinity = never).
+    nextCrystalTick: options.crystalSpawn === false ? Infinity : TUNING.CRYSTAL_BASE_EVERY,
     dead: false,
     snakeDiv: 1,
     snakeAcc: 0,
@@ -225,14 +227,24 @@ export function createWorld(options = {}) {
 
   // Initial body: straight run heading +x. Spawn cell is overridable (levels
   // with interior architecture place the snake deliberately, e.g. behind a wall).
+  // `body` (explicit cell-key list, head first) overrides the straight run —
+  // tutorial levels use it to lay the snake in a deliberate shape.
   const hy = spawn ? spawn.y : (arena.y / 2) | 0;
   const hz = spawn ? spawn.z : (arena.z / 2) | 0;
   const hx0 = spawn ? spawn.x : ((arena.x / 2) | 0) + length - 1;
-  for (let i = 0; i < length; i++) {
-    const x = hx0 - i;
-    const idx = idxOf(arena, x, hy, hz);
-    state.body.push(cellKey(x, hy, hz));
-    state.occ[idx] = i + 1;
+  if (options.body && options.body.length > 0) {
+    for (let i = 0; i < options.body.length; i++) {
+      const k = options.body[i];
+      state.body.push(k);
+      state.occ[idxOf(arena, keyX(k), keyY(k), keyZ(k))] = i + 1;
+    }
+  } else {
+    for (let i = 0; i < length; i++) {
+      const x = hx0 - i;
+      const idx = idxOf(arena, x, hy, hz);
+      state.body.push(cellKey(x, hy, hz));
+      state.occ[idx] = i + 1;
+    }
   }
 
   // Food economy: seed remaining stock per zone (Infinity = unlimited).
@@ -257,6 +269,25 @@ export function createWorld(options = {}) {
   for (const sh of options.shards ?? []) {
     const idx = idxOf(arena, sh.x, sh.y, sh.z);
     state.pickups.set(idx, { kind: 'shard', idx });
+  }
+  // Explicit crystal placements (tutorial levels): deterministic hazard
+  // geometry. Auto-spawn still runs unless the level suppresses it.
+  for (const c of options.crystals ?? []) {
+    const idx = idxOf(arena, c.x, c.y, c.z);
+    if (state.crystalMap[idx] === 0) {
+      state.crystals.add(idx);
+      state.crystalMap[idx] = 1;
+    }
+  }
+  // Explicit pickup placements (tutorial levels): deterministic ring/chill/
+  // prism placements. Overrides any random pickup on the same cell. Frozen
+  // descriptor data → replay-safe by construction (same path as keys/items).
+  for (const p of options.pickups ?? []) {
+    const idx = idxOf(arena, p.x, p.y, p.z);
+    const pickup = { kind: p.kind, idx };
+    if (p.itemId !== undefined) pickup.itemId = p.itemId;
+    if (p.keyId !== undefined) pickup.keyId = p.keyId;
+    state.pickups.set(idx, pickup);
   }
   // Inventory seed (global upgrades / provided items arrive via options).
   for (const [id, n] of Object.entries(options.inventory ?? {})) state.inventory[id] = n;
@@ -651,7 +682,14 @@ function stepSnake(state, events) {
       }
     }
     if (hitsCrystal) {
-      if (phase) {
+      // The reachCrystal goal cell holds a goal-beacon crystal: safe to enter
+      // (the goal fires this tick via goalMet). Not food, not a hazard — it
+      // never kills, so the goal is always reachable regardless of ring phase.
+      const isGoalCrystal = state.goal?.type === 'reachCrystal' &&
+        idxOf(state.arena, state.goal.x, state.goal.y, state.goal.z) === nidx;
+      if (isGoalCrystal) {
+        // Pass through: no kill, no feed, no shatter.
+      } else if (phase) {
         // Ring phase: the crystal is FEED, not a hazard. Eating it works like
         // fruit (grow 1, combo chain, starve clock reset) but is worth
         // golden-fruit points — the risk of threading the field pays off.
@@ -832,6 +870,7 @@ function evalGoal(state, events) {
  *  - {type:'eat', zone, count, via}   eat `count` fruit grown in `zone`
  *  - {type:'reach', zone, via}        bring the head into `zone`
  *  - {type:'collect', kind, count, via}  eat `count` pickups of `kind`
+ *  - {type:'reachCrystal', x, y, z, via} bring the head into the crystal cell
  *  - {anyOf:[...goals], via}          first sub-goal to complete wins
  * Returns the `via` tag when met, else null. Unknown shapes never complete
  * (fail-safe rather than accidental win).
@@ -857,6 +896,14 @@ function goalMet(state, goal) {
     const kind = goal.kind ?? 'shard';
     const need = goal.count ?? 1;
     return (state.collected[kind] ?? 0) >= need ? (goal.via ?? 'clear') : null;
+  }
+  if (goal.type === 'reachCrystal') {
+    // Win when the head enters the crystal cell at (x,y,z). During ring phase
+    // the crystal is feed (consumed, scored); outside it the cell is lethal —
+    // either way the goal fires the moment the head is there.
+    const idx = idxOf(state.arena, goal.x, goal.y, goal.z);
+    const hk = state.body[0];
+    return idxOf(state.arena, keyX(hk), keyY(hk), keyZ(hk)) === idx ? (goal.via ?? 'clear') : null;
   }
   return null;
 }
