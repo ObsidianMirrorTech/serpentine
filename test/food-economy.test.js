@@ -77,17 +77,65 @@ test('fruit spawns respect zone inset bounds and never land on the snake', () =>
   }
 });
 
-test('power-ups are exempt from the food economy', () => {
-  const zone = makeZone({ ...FULL, name: 'a', inset: 0, concurrent: 3, stock: 0 });
-  const s = createWorld({ seed: 5, mode: 'wrapped', zones: [zone] });
-  assert.equal(eligibleZones(s).length, 0);
-  for (let i = 0; i < 4; i++) {
-    placeAhead(s, 'golden');
-    step(s);
+test('power-ups spawn only from declared zones — no global lottery', () => {
+  // A fruit-only world can NEVER produce a power-up, no matter how long it runs.
+  const s = createWorld({ seed: 5, mode: 'wrapped', zones: LEVEL1_ZONES });
+  for (let i = 0; i < 30; i++) {
+    placeAhead(s); step(s);
     for (const p of s.pickups.values()) {
-      assert.notEqual(p.kind, 'fruit', 'fruit must never spawn in a zero-stock zone');
+      assert.equal(p.kind, 'fruit', 'fruit-only zones must never spawn power-ups');
     }
   }
+});
+
+test('power-up stock is charged to its own zone, not fruit stock', () => {
+  const zones = [
+    makeZone({ ...FULL, name: 'fruit', kind: 'fruit', inset: 0, concurrent: 3, stock: Infinity }),
+    makeZone({ ...FULL, name: 'gold', kind: 'golden', inset: 0, concurrent: 1, stock: 2 }),
+  ];
+  const s = createWorld({ seed: 9, mode: 'wrapped', zones });
+  assert.equal(s.zoneStock.fruit, Infinity);
+  assert.equal(s.zoneStock.gold, 2);
+  s.pickups.clear();
+  placeAhead(s, 'golden'); step(s);
+  assert.equal(s.zoneStock.gold, 1, 'eating a golden charges the golden zone');
+  assert.equal(s.zoneStock.fruit, Infinity, 'fruit stock must be untouched');
+});
+
+test('a ring eaten inside a fruit zone drains neither fruit stock nor eat goals', () => {
+  const zone = makeZone({ ...FULL, name: 'a', kind: 'fruit', inset: 0, concurrent: 3, stock: 5 });
+  const s = createWorld({ seed: 13, mode: 'wrapped', zones: [zone] });
+  s.pickups.clear();
+  placeAhead(s, 'ring'); step(s);
+  assert.equal(s.zoneStock.a, 5, 'fruit stock must be untouched by a ring');
+  assert.equal(s.goalEaten.a ?? 0, 0, 'a ring must not count toward fruit eat goals');
+});
+
+test('weighted zone selection favours high-weight zones', () => {
+  const zones = [
+    makeZone({ ...FULL, name: 'fruit', kind: 'fruit', inset: 0, concurrent: 3, stock: Infinity, weight: 8 }),
+    makeZone({ ...FULL, name: 'ring', kind: 'ring', inset: 0, concurrent: 1, stock: Infinity, weight: 1 }),
+  ];
+  const s = createWorld({ seed: 17, mode: 'wrapped', zones });
+  let fruit = 0, ring = 0;
+  for (let i = 0; i < 80; i++) {
+    s.pickups.clear();
+    placeAhead(s, 'fruit'); step(s);
+    for (const p of s.pickups.values()) {
+      if (p.kind === 'fruit') fruit++;
+      else if (p.kind === 'ring') ring++;
+    }
+  }
+  assert.ok(fruit > ring, `expected fruit (${fruit}) to outnumber rings (${ring})`);
+});
+
+test('makeZone validates kind and weight', () => {
+  const base = { ...FULL, name: 'z' };
+  assert.equal(makeZone(base).kind, 'fruit', 'kind defaults to fruit');
+  assert.equal(makeZone(base).weight, 1, 'weight defaults to 1');
+  assert.throws(() => makeZone({ ...base, kind: 'shard' }), /auto-spawnable/, 'shard is not auto-spawnable');
+  assert.throws(() => makeZone({ ...base, kind: 'nope' }), /auto-spawnable/);
+  assert.throws(() => makeZone({ ...base, weight: 0 }), /weight must be >= 1/);
 });
 
 test('zone economy is deterministic per seed', () => {

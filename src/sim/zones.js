@@ -1,16 +1,23 @@
 /**
- * Spawn zones: named axis-aligned boxes carrying the food-economy numbers
- * (concurrent cap + finite stock) plus an inset that keeps spawned items off
- * walls and corners. Pure descriptors + predicates — no DOM, no WebGL.
+ * Spawn zones: named axis-aligned boxes carrying the per-object spawn rules —
+ * which KIND spawns here (fruit by default), where (bounds + inset), how many
+ * at once (concurrent cap), how many in total (finite stock), and how often
+ * relative to sibling zones (weight). Pure descriptors + predicates — no DOM,
+ * no WebGL.
+ *
+ * This is the ONLY spawn mechanism: there is no global pickup lottery. A kind
+ * appears in a level only if that level declares a zone for it, so a tutorial
+ * that declares fruit-only zones can never contaminate with power-ups.
  * @module sim/zones
  */
 
 import { LEVEL1, idxX, idxY, idxZ } from './arena.js';
-import { TUNING } from './constants.js';
+import { TUNING, PICKUP_KINDS } from './constants.js';
 
 /**
  * @typedef {Object} Zone
  * @property {string} name unique zone name
+ * @property {string} kind pickup kind this zone spawns (must be auto-spawnable)
  * @property {number} x0 inclusive min corner
  * @property {number} y0 inclusive min corner
  * @property {number} z0 inclusive min corner
@@ -18,28 +25,36 @@ import { TUNING } from './constants.js';
  * @property {number} y1 inclusive max corner
  * @property {number} z1 inclusive max corner
  * @property {number} inset spawn-region shrink (cells off every face)
- * @property {number} concurrent max fruit on the map inside this zone
- * @property {number} stock total fruit supply for the level (Infinity = unlimited)
+ * @property {number} concurrent max pickups of this kind on the map inside this zone
+ * @property {number} stock total supply for the level (Infinity = unlimited)
+ * @property {number} weight relative spawn likelihood among eligible zones (>= 1)
  */
 
 /**
  * Build a validated, frozen zone descriptor.
  * @param {Object} opts
  * @param {string} opts.name
+ * @param {string} [opts.kind='fruit'] pickup kind this zone spawns
  * @param {number} opts.x0 @param {number} opts.y0 @param {number} opts.z0
  * @param {number} opts.x1 @param {number} opts.y1 @param {number} opts.z1
  * @param {number} [opts.inset=0]
  * @param {number} [opts.concurrent=1]
  * @param {number} [opts.stock=Infinity]
+ * @param {number} [opts.weight=1]
  * @returns {Zone}
  */
 export function makeZone(opts) {
   const { name, x0, y0, z0, x1, y1, z1 } = opts;
+  const kind = opts.kind ?? 'fruit';
   const inset = opts.inset ?? 0;
   const concurrent = opts.concurrent ?? 1;
   const stock = opts.stock ?? Infinity;
+  const weight = opts.weight ?? 1;
   if (typeof name !== 'string' || name.length === 0) {
     throw new Error('zone: name must be a non-empty string');
+  }
+  if (!PICKUP_KINDS.includes(kind)) {
+    throw new Error(`zone ${name}: kind must be an auto-spawnable pickup (${PICKUP_KINDS.join('/')})`);
   }
   for (const [k, v] of Object.entries({ x0, y0, z0, x1, y1, z1 })) {
     if (!Number.isInteger(v) || v < 0) {
@@ -58,7 +73,10 @@ export function makeZone(opts) {
   if (!(stock >= 0)) {
     throw new Error(`zone ${name}: stock must be >= 0 or Infinity`);
   }
-  return Object.freeze({ name, x0, y0, z0, x1, y1, z1, inset, concurrent, stock });
+  if (!(weight >= 1)) {
+    throw new Error(`zone ${name}: weight must be >= 1`);
+  }
+  return Object.freeze({ name, kind, x0, y0, z0, x1, y1, z1, inset, concurrent, stock, weight });
 }
 
 /**
@@ -107,33 +125,33 @@ export function zoneAt(zones, x, y, z) {
 }
 
 /**
- * Count fruit pickups currently on the map inside a zone.
+ * Count pickups of the zone's KIND currently on the map inside the zone.
  * @param {import('./world.js').WorldState} state
  * @param {Zone} zone
  * @returns {number}
  */
-export function fruitCountIn(state, zone) {
+export function kindCountIn(state, zone) {
   let n = 0;
   for (const [idx, p] of state.pickups) {
-    if (p.kind !== 'fruit') continue;
+    if (p.kind !== zone.kind) continue;
     if (zoneContains(zone, idxX(state.arena, idx), idxY(state.arena, idx), idxZ(state.arena, idx))) n++;
   }
   return n;
 }
 
 /**
- * A zone accepts new fruit while it has stock left and is below the
- * concurrent cap.
+ * A zone accepts a new pickup of its kind while it has stock left and is
+ * below the concurrent cap.
  * @param {import('./world.js').WorldState} state
  * @param {Zone} zone
  * @returns {boolean}
  */
 export function zoneEligible(state, zone) {
-  return state.zoneStock[zone.name] > 0 && fruitCountIn(state, zone) < zone.concurrent;
+  return state.zoneStock[zone.name] > 0 && kindCountIn(state, zone) < zone.concurrent;
 }
 
 /**
- * All zones currently eligible to spawn fruit.
+ * All zones currently eligible to spawn their kind.
  * @param {import('./world.js').WorldState} state
  * @returns {Zone[]}
  */
@@ -142,13 +160,31 @@ export function eligibleZones(state) {
 }
 
 /**
- * Level 1 layout: one zone covering the whole arena, inset 1 so fruit never
- * hugs walls or corners, unlimited stock, concurrent cap = MAX_PICKUPS.
- * Preserves the classic "three items at a time" feel.
+ * First zone of a given KIND containing a cell, or null. Used to charge the
+ * right stock pool when a pickup is eaten (a ring eaten inside a fruit zone
+ * must not drain fruit stock).
+ * @param {Zone[]} zones
+ * @param {string} kind
+ * @param {number} x @param {number} y @param {number} z
+ * @returns {Zone|null}
+ */
+export function zoneAtKind(zones, kind, x, y, z) {
+  for (const zone of zones) {
+    if (zone.kind === kind && zoneContains(zone, x, y, z)) return zone;
+  }
+  return null;
+}
+
+/**
+ * Level 1 layout: one fruit zone covering the whole arena, inset 1 so fruit
+ * never hugs walls or corners, unlimited stock, concurrent cap = MAX_PICKUPS.
+ * Preserves the classic "three items at a time" feel. Fruit-only by design —
+ * this is the default world, so it never leaks power-ups.
  */
 export const LEVEL1_ZONES = Object.freeze([
   makeZone({
     name: 'arena',
+    kind: 'fruit',
     x0: 0, y0: 0, z0: 0,
     x1: LEVEL1.x - 1, y1: LEVEL1.y - 1, z1: LEVEL1.z - 1,
     inset: 1,

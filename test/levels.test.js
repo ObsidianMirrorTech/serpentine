@@ -54,6 +54,18 @@ test('tutorial levels declare realm + an outcome each', () => {
   assert.equal(LEVEL2.realm, 'crystal');
 });
 
+test('tutorial realm is fruit-only: no power-up zones can leak in', () => {
+  // The original complaint — power-ups appearing in the tutorial — must never
+  // recur. Every tutorial level's zones must spawn fruit only.
+  const tut = [TUT1, TUT2, TUT3, TUT4, TUT5, TUT6];
+  for (const lvl of tut) {
+    assert.ok(lvl.zones.length > 0, `${lvl.id} must declare at least one zone`);
+    for (const z of lvl.zones) {
+      assert.equal(z.kind, 'fruit', `${lvl.id} zone '${z.name}' must be fruit-only in the tutorial`);
+    }
+  }
+});
+
 test('explicit body: createWorld lays the snake in the given shape', () => {
   const s = createWorld(worldOptionsFor(TUT2, { seed: 3 }));
   assert.equal(s.body.length, TUT2.body.length);

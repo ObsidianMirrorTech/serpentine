@@ -75,6 +75,10 @@ menus, scoring, persistence. The sim owns everything that must be replay-determi
    global clock change.
 10. **Arena options are frozen per world.** Rules (wall lethality, starvation,
     self-collision) are fixed at world creation — replay-safe by construction.
+11. **Spawning is zone-driven; the global lottery is dead.** A pickup kind appears in a
+    level only if that level declares a zone for it (`src/sim/zones.js`); each zone owns
+    `kind`/`weight`/`concurrent`/`stock`. Never reintroduce a global `pickKind`-style
+    lottery — tutorial levels must stay fruit-only (regression-tested in levels.test.js).
 
 ## Commands
 
@@ -156,6 +160,9 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
 - Shield fix is a "pinned" latch in sim state (deterministic, replay-safe).
 - Countdown is shell-side only (800ms per digit, GO at 2400ms); it accepts
   pre-steering, logged at tick 0.
+- **Spawning is zone-driven** (lottery burned 2026-12-10): a kind appears only if a zone
+  declares it; stock is charged to the kind-matching zone (`zoneAtKind`); the tutorial
+  realm is fruit-only. `PICKUP_TUNING` holds `{score, grow}` only — spawn rules live on zones.
 
 **UI/UX**
 - Main menu is a vertical stack, controller/keyboard-friendly, **no PLAY button**

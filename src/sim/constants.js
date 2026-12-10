@@ -30,16 +30,16 @@ export const MODES = Object.freeze(['normal', 'wrapped', 'sandbox']);
 /** Pickup kinds. */
 export const PICKUP_KINDS = Object.freeze(['fruit', 'golden', 'ring', 'prism', 'chill']);
 
-/** Score / growth / spawn weights per pickup kind (all integers). */
+/** Score / growth per pickup kind (all integers). Spawn rules live on zones. */
 export const PICKUP_TUNING = Object.freeze({
-  fruit:  Object.freeze({ score: 10, grow: 1, weight: 62 }),
-  golden: Object.freeze({ score: 50, grow: 2, weight: 6 }),
-  ring:   Object.freeze({ score: 25, grow: 1, weight: 12 }),
-  prism:  Object.freeze({ score: 40, grow: 1, weight: 8 }),
-  chill:  Object.freeze({ score: 15, grow: 1, weight: 12 }),
-  key:    Object.freeze({ score: 20, grow: 0, weight: 0 }),
-  item:   Object.freeze({ score: 0, grow: 0, weight: 0 }),
-  shard:  Object.freeze({ score: 150, grow: 0, weight: 0 }), // Exit Shard: explicit placement only
+  fruit:  Object.freeze({ score: 10, grow: 1 }),
+  golden: Object.freeze({ score: 50, grow: 2 }),
+  ring:   Object.freeze({ score: 25, grow: 1 }),
+  prism:  Object.freeze({ score: 40, grow: 1 }),
+  chill:  Object.freeze({ score: 15, grow: 1 }),
+  key:    Object.freeze({ score: 20, grow: 0 }),
+  item:   Object.freeze({ score: 0, grow: 0 }),
+  shard:  Object.freeze({ score: 150, grow: 0 }), // Exit Shard: explicit placement only
 });
 
 /** Tunables (integer ticks / milliseconds). */

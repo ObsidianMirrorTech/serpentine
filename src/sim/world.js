@@ -6,14 +6,14 @@
  */
 
 import {
-  TUNING, DIRS, PICKUP_KINDS, PICKUP_TUNING,
+  TUNING, DIRS, PICKUP_TUNING,
   TURN, INTENT_INDEX, OPPOSITE, cellKey, keyX, keyY, keyZ,
 } from './constants.js';
 import { LEVEL1, idxOf, idxX, idxY, idxZ } from './arena.js';
 import { buildPanels, validateHazard } from './walls.js';
 import { hashState } from './rng.js';
 import { isFree, findSafeCell, spawnIsSafe } from './bfs.js';
-import { LEVEL1_ZONES, eligibleZones, zoneAt, spawnBounds } from './zones.js';
+import { LEVEL1_ZONES, eligibleZones, zoneAt, zoneAtKind, spawnBounds } from './zones.js';
 
 export { hashState };
 export { flood } from './bfs.js';
@@ -367,41 +367,36 @@ export function setSnakeDiv(state, div) {
   return true;
 }
 
-function pickKind(rand) {
-  let total = 0;
-  for (const k of PICKUP_KINDS) total += PICKUP_TUNING[k].weight;
-  let roll = Math.floor(rand() * total);
-  for (const k of PICKUP_KINDS) {
-    roll -= PICKUP_TUNING[k].weight;
-    if (roll < 0) return k;
-  }
-  return 'fruit';
-}
-
+/**
+ * Spawn one pickup of the level, rule-driven. The ONLY source of auto-spawned
+ * pickups is the level's declared zones — there is no global lottery. A kind
+ * appears only if some zone declares it (so a fruit-only tutorial can never
+ * leak power-ups). Among eligible zones we pick one by each zone's declared
+ * weight (default 1); zones are frozen at world creation, so the choice is
+ * replay-safe.
+ * @param {import('./world.js').WorldState} state
+ * @param {() => number} rand
+ * @returns {number} the cell index the pickup landed on, or -1
+ */
 function spawnPickup(state, rand) {
   if (state.pickups.size >= TUNING.MAX_PICKUPS) return -1;
-  const kind = pickKind(rand);
-  let idx;
-  if (kind === 'fruit') {
-    // Zone economy: fruit spawns only in eligible zones (concurrent cap +
-    // remaining stock), inside the zone's inset bounds. Graceful: if no
-    // zone is eligible, or no safe cell exists, nothing is placed.
-    const eligible = eligibleZones(state);
-    if (eligible.length === 0) return -1;
-    const zone = eligible[Math.floor(rand() * eligible.length) % eligible.length];
-    idx = findZoneCell(state, zone, rand);
-    if (idx < 0) return -1;
-  } else {
-    // Power-ups are exempt from the food economy: free to spawn anywhere.
-    // Keys are explicitly placed by the level (weight 0), never auto-spawned.
-    idx = findSafeCell(state, rand);
-    if (idx < 0) return -1;
-    if (solidAt(state, idx)) return -1;
+  const eligible = eligibleZones(state);
+  if (eligible.length === 0) return -1;
+  // Weighted pick among eligible zones (per-zone declared weight).
+  let total = 0;
+  for (const z of eligible) total += z.weight;
+  let roll = rand() * total;
+  let zone = eligible[eligible.length - 1];
+  for (const z of eligible) {
+    roll -= z.weight;
+    if (roll < 0) { zone = z; break; }
   }
+  const idx = findZoneCell(state, zone, rand);
+  if (idx < 0) return -1;
   // Never stack a new pickup on an existing one: keys/items are explicit and
-  // must survive, and fruit respawns degrade gracefully by skipping the tick.
+  // must survive, and respawns degrade gracefully by skipping the tick.
   if (state.pickups.has(idx)) return -1;
-  state.pickups.set(idx, { kind, idx });
+  state.pickups.set(idx, { kind: zone.kind, idx });
   return idx;
 }
 
@@ -762,13 +757,14 @@ function stepSnake(state, events) {
   const pickup = state.pickups.get(headIdx);
   if (pickup) {
     state.pickups.delete(headIdx);
-    if (pickup.kind === 'fruit') {
-      // Consume one unit of stock from the zone the fruit grew in, and
-      // record it toward 'eat' goals scoped to that zone.
-      const zone = zoneAt(state.zones, target.x, target.y, target.z);
-      if (zone) {
-        const left = state.zoneStock[zone.name];
-        if (Number.isFinite(left) && left > 0) state.zoneStock[zone.name] = left - 1;
+    // Charge one unit of stock to the zone this pickup's KIND grew in. Only
+    // kind-matching zones count, so a ring eaten inside a fruit zone never
+    // drains fruit stock. 'eat' goals stay fruit-scoped.
+    const zone = zoneAtKind(state.zones, pickup.kind, target.x, target.y, target.z);
+    if (zone) {
+      const left = state.zoneStock[zone.name];
+      if (Number.isFinite(left) && left > 0) state.zoneStock[zone.name] = left - 1;
+      if (pickup.kind === 'fruit') {
         state.goalEaten[zone.name] = (state.goalEaten[zone.name] ?? 0) + 1;
       }
     }

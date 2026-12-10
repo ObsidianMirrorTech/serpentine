@@ -15,7 +15,7 @@
  */
 
 import { makeArena, LEVEL1 as LEVEL1_ARENA, idxOf } from './arena.js';
-import { LEVEL1_ZONES, makeZone } from './zones.js';
+import { makeZone } from './zones.js';
 import { cellKey } from './constants.js';
 
 const LEVEL2_ARENA = makeArena(42, 26, 42);
@@ -124,16 +124,34 @@ function buildTutPillarWalls(positions) {
 // Level descriptors
 // ---------------------------------------------------------------------------
 
+/** LEVEL1's whole-arena spawn box; per-zone inset/concurrent/stock/weight below. */
+const LEVEL1_BOX = Object.freeze({
+  x0: 0, y0: 0, z0: 0,
+  x1: LEVEL1_ARENA.x - 1, y1: LEVEL1_ARENA.y - 1, z1: LEVEL1_ARENA.z - 1,
+});
+
 /**
  * Level 1 — the classic crystal arena (doubled to 30x20x30), now with a goal
  * (eat 12 fruit) and a tutorial SHIELD consumable placed in the arena.
+ *
+ * Classic mixed arena: a fruit-dominant base zone plus a small, explicitly
+ * declared set of power-ups (bounded stock, one-on-map each). This is the
+ * per-level rule engine — there is no global lottery. Fruit weight 6 vs 1 per
+ * power-up keeps fruit the staple (~60% of spawns). Tune freely: remove a zone
+ * to drop that power-up, or adjust weight/stock/concurrent to re-balance.
  */
 export const LEVEL1 = Object.freeze({
   id: 'level1',
   name: 'Crystal Arena',
   realm: 'crystal',
   arena: LEVEL1_ARENA,
-  zones: LEVEL1_ZONES,
+  zones: Object.freeze([
+    makeZone({ ...LEVEL1_BOX, name: 'arena', kind: 'fruit', inset: 1, concurrent: 3, stock: Infinity, weight: 6 }),
+    makeZone({ ...LEVEL1_BOX, name: 'ring', kind: 'ring', inset: 1, concurrent: 1, stock: 4, weight: 1 }),
+    makeZone({ ...LEVEL1_BOX, name: 'chill', kind: 'chill', inset: 1, concurrent: 1, stock: 4, weight: 1 }),
+    makeZone({ ...LEVEL1_BOX, name: 'golden', kind: 'golden', inset: 1, concurrent: 1, stock: 3, weight: 1 }),
+    makeZone({ ...LEVEL1_BOX, name: 'prism', kind: 'prism', inset: 1, concurrent: 1, stock: 3, weight: 1 }),
+  ]),
   doors: [],
   walls: [],
   keys: [],

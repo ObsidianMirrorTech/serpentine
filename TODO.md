@@ -273,12 +273,19 @@ SETTINGS SUBMENU (planned, not yet built):
 ## Locked design decisions
 
 ### Food / zones / doors (established earlier)
-- **Food economy** is food-only (fruit). Golden/ring/prism/chill stay free power-ups.
-  - Two numbers per zone: **concurrent** (max on-map at once) and **stock** (finite supply for the level).
+- **Zone-driven spawning** (rewritten 2026-12-10 — the global `pickKind` lottery is GONE):
+  a pickup kind appears in a level ONLY if that level declares a zone for it. Each zone
+  declares its own `kind` (in `PICKUP_KINDS`), `weight` (>=1, weighted pick among eligible
+  zones), `concurrent` (max on-map at once), and `stock` (finite supply; Infinity = unlimited).
   - Respawn rule: only if `currentInZone < concurrent` AND `stockRemaining > 0`. No countdown timer.
-  - Graceful degradation: place fewer food than desired if no safe cell, never crash / never spawn inside snake.
-- **Zones**: named axis-aligned boxes with an `inset` (shrink spawn region so items don't hug walls/corners). Food + key spawn zone-scoped.
-- **Keys & doors**: `keyId` ↔ `doorId` matching; N-way pairs supported. Doors solid always (ring phase does NOT tunnel architecture). Keys never auto-spawn (weight 0) — levels place them explicitly.
+  - Graceful degradation: place fewer items than desired if no safe cell, never crash / never spawn inside snake.
+  - Stock is charged to the kind-matching zone (`zoneAtKind`): eating a ring inside a fruit
+    zone drains neither fruit stock nor eat goals. Fruit-only zones can never leak power-ups.
+- **Zones**: named axis-aligned boxes with an `inset` (shrink spawn region so items don't hug
+  walls/corners). ALL auto-spawnable kinds (fruit/golden/ring/prism/chill) spawn zone-scoped.
+- **Keys & doors**: `keyId` ↔ `doorId` matching; N-way pairs supported. Doors solid always
+  (ring phase does NOT tunnel architecture). Keys/shards/items never auto-spawn — levels place
+  them explicitly; they are not in `PICKUP_KINDS`.
 - **Arena refactor = Option B**: pass arena/layout explicitly to every function (future-proof). No global mutable arena.
 - **Ring phase**: unchanged for crystals (pass through, no death).
 
@@ -598,6 +605,27 @@ SETTINGS SUBMENU (planned, not yet built):
       ramp 0.22→0.085→0.22, mid-playback track switch. (Gameplay-duck hook
       not observable in hidden-tab testing — rAF throttled; hook line +
       phase transitions verified in code.)
+
+### Zone-driven spawning (lottery burned)  [DONE — 2026-12-10]
+- [x] **The global `pickKind` weighted lottery is GONE.** A pickup kind now appears in a
+      level ONLY if that level declares a zone for it. Fruit-only zones can never contaminate
+      with power-ups — the original complaint (power-ups leaking into the tutorial) is fixed
+      at the source and regression-tested.
+- [x] `src/sim/zones.js` generalized: `makeZone` accepts `kind` (validated against
+      `PICKUP_KINDS`) + `weight` (>=1). `fruitCountIn` → `kindCountIn` (uses `zone.kind`).
+      New `zoneAtKind(zones, kind, x, y, z)` finds the kind-matching zone for a cell.
+- [x] `src/sim/world.js` `spawnPickup` rewritten rule-driven: eligible zones → weighted pick
+      by `z.weight` → `findZoneCell` → `kind: zone.kind`. Eat path charges stock via
+      `zoneAtKind` (kind-matching) and only increments `goalEaten` for `kind === 'fruit'`.
+- [x] `src/sim/constants.js`: `PICKUP_TUNING` stripped of all `weight` fields (spawn rules
+      now live exclusively on zones); only `{score, grow}` per kind remain.
+- [x] LEVEL1 (classic crystal arena) now declares its power-ups explicitly: a fruit-dominant
+      base zone (weight 6) + ring/chill/golden/prism zones (weight 1, bounded stock, one
+      on-map each). Tune freely — remove a zone to drop that power-up.
+- [x] Tests: food-economy.test.js rewritten (11 tests — no-lottery guarantee, kind-matched
+      stock, fruit-zone ring neutrality, weighted selection, makeZone validation). New
+      levels.test.js purity guard: every tutorial realm zone must be `kind: 'fruit'`.
+      Full suite 155/155, check green.
 
 ### Later (agreed direction, not scheduled)
 - Shop UI (spend credits on upgrades/items) — store + currency ready, UI deferred.
