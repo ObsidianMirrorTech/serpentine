@@ -48,12 +48,40 @@ test('round-trip: save then load preserves the schema', () => {
 
 test('loadProgress fills missing fields defensively', () => {
   const s = fakeStorage({
-    'serpentine.progress': JSON.stringify({ version: 1, unlocked: ['level1', 42, 'level2'] }),
+    'serpentine.progress': JSON.stringify({ version: 2, unlocked: ['level1', 42, 'level2'] }),
   });
   const p = loadProgress(s);
   assert.deepEqual(p.unlocked, ['level1', 'level2']); // non-strings dropped
   assert.equal(p.credits, 0);
   assert.deepEqual(p.bests, {});
+});
+
+test('v1 stores migrate: chain head unlocked, everything else kept', () => {
+  // The exact shape a pre-tutorial-realm save has: mid-chain unlocks.
+  const s = fakeStorage({
+    'serpentine.progress': JSON.stringify({
+      version: 1,
+      unlocked: ['level1', 'level2'],
+      bests: { level1: 850, level2: 490 },
+      credits: 120,
+      inventory: { shield: 1 },
+    }),
+  });
+  const p = loadProgress(s);
+  assert.equal(p.version, 2);
+  assert.deepEqual(p.unlocked, ['tut1', 'level1', 'level2']);
+  assert.deepEqual(p.bests, { level1: 850, level2: 490 });
+  assert.equal(p.credits, 120);
+  assert.equal(p.inventory.shield, 1);
+});
+
+test('v1 store that already knows the chain head migrates without duplication', () => {
+  const s = fakeStorage({
+    'serpentine.progress': JSON.stringify({ version: 1, unlocked: ['tut1', 'level1'] }),
+  });
+  const p = loadProgress(s);
+  assert.equal(p.version, 2);
+  assert.deepEqual(p.unlocked, ['tut1', 'level1']);
 });
 
 test('resetProgress wipes back to defaults and persists', () => {

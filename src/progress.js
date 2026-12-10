@@ -10,14 +10,18 @@
  *  - Global score is DERIVED (sum of bests), never stored separately.
  *  - Credits grow on every completion, even when the best doesn't improve.
  *  - Unlocks are linear: completing a level unlocks its outcome's nextLevel.
+ *  - Migrations: v1 → v2 prepends the tutorial-realm chain head to old
+ *    unlock lists (v1 stores unlock mid-chain, e.g. ['level1']).
  *
  * Pure logic: storage is injected (defaults to globalThis.localStorage) so
  * unit tests can pass a fake. The sim never touches this module.
  * @module progress
  */
 
+import { LEVELS } from './sim/levels.js';
+
 const KEY = 'serpentine.progress';
-const VERSION = 1;
+const VERSION = 2;
 
 /** @returns fresh default progression: only the first level unlocked. */
 export function defaultProgress() {
@@ -33,7 +37,8 @@ export function defaultProgress() {
 
 /**
  * Load progression, or defaults when storage is unavailable/corrupt.
- * Unknown versions fall back to defaults (forward-compat: wipe + rebuild).
+ * v1 stores migrate forward (chain head unlocked); unknown versions fall
+ * back to defaults (forward-compat: wipe + rebuild).
  * @param {Storage} [storage]
  */
 export function loadProgress(storage) {
@@ -43,13 +48,20 @@ export function loadProgress(storage) {
   if (!raw) return defaultProgress();
   try {
     const p = JSON.parse(raw);
-    if (!p || p.version !== VERSION || !Array.isArray(p.unlocked)) {
+    if (!p || !Array.isArray(p.unlocked)) return defaultProgress();
+    // Shape guard: fill anything missing so callers can rely on the schema.
+    let unlocked = p.unlocked.filter((x) => typeof x === 'string');
+    if (p.version === 1) {
+      // v1 → v2: pre-tutorial-realm stores unlock mid-chain, which would
+      // leave the new front levels unreachable. Ensure the chain head is
+      // unlocked; bests/credits/inventory carry over untouched.
+      if (!unlocked.includes(LEVELS[0].id)) unlocked = [LEVELS[0].id, ...unlocked];
+    } else if (p.version !== VERSION) {
       return defaultProgress();
     }
-    // Shape guard: fill anything missing so callers can rely on the schema.
     return {
       version: VERSION,
-      unlocked: p.unlocked.filter((x) => typeof x === 'string'),
+      unlocked,
       bests: (p.bests && typeof p.bests === 'object') ? { ...p.bests } : {},
       credits: Number.isFinite(p.credits) ? p.credits : 0,
       upgrades: Array.isArray(p.upgrades) ? p.upgrades : [],

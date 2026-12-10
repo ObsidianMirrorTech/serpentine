@@ -529,6 +529,11 @@ SETTINGS SUBMENU (planned, not yet built):
       with sim `createWorld`/`WorldState` terminology.
 - [x] 9 levels, linear chain: TUT1–TUT6 (tutorial), VOID1 (validation),
       LEVEL1–LEVEL2 (crystal). Fresh-store default unlock is `tut1`.
+- [x] Save migration v1 → v2 (progress.js): pre-tutorial-realm stores unlock
+      mid-chain (e.g. ['level1','level2']), which left the new front levels
+      unreachable (whole realms rendered "??? — LOCKED"). loadProgress now
+      prepends the chain head to old unlock lists; bests/credits/inventory
+      carry over untouched. Regression-tested in test/progress.test.js.
 - [x] Tutorial wall taxonomy (one idea per level): L1 empty box (eat fruit),
       L2 stop-wall ring (containment), L3 kill walls (detour), L4 crystal
       curtain (ring phase required), L5 stop-wall pillars (recovery under speed),
