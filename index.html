@@ -165,21 +165,25 @@
         </li>
         <li>
           <span class="setting-label">MUSIC</span>
-          <select id="set-music" class="toggle select-music" aria-label="Background music track">
-            <option value="0">OFF</option>
-            <option value="1">SONG 1</option>
-            <option value="2">SONG 2</option>
-            <option value="3">SONG 3</option>
-            <option value="4">SONG 4</option>
-            <option value="5">SONG 5</option>
-            <option value="6">SONG 6</option>
-            <option value="7">SONG 7</option>
-            <option value="8">SONG 8</option>
-            <option value="9">SONG 9</option>
-            <option value="10">SONG 10</option>
-            <option value="11">SONG 11</option>
-            <option value="12">SONG 12</option>
-          </select>
+          <span class="music-picker">
+            <button id="set-music-prev" class="toggle" type="button" aria-label="Previous track">◀</button>
+            <select id="set-music" class="toggle select-music" aria-label="Background music track">
+              <option value="0">OFF</option>
+              <option value="1">SONG 1</option>
+              <option value="2">SONG 2</option>
+              <option value="3">SONG 3</option>
+              <option value="4">SONG 4</option>
+              <option value="5">SONG 5</option>
+              <option value="6">SONG 6</option>
+              <option value="7">SONG 7</option>
+              <option value="8">SONG 8</option>
+              <option value="9">SONG 9</option>
+              <option value="10">SONG 10</option>
+              <option value="11">SONG 11</option>
+              <option value="12">SONG 12</option>
+            </select>
+            <button id="set-music-next" class="toggle" type="button" aria-label="Next track">▶</button>
+          </span>
         </li>
         <li>
           <span class="setting-label">PROGRESS</span>

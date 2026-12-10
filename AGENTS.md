@@ -176,8 +176,9 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
   drive, void, crystal, neon), lookahead scheduler against the AudioContext
   clock (gapless, drift-free), routed under `synth.master` so global mute
   still works. Selection persists as `serpentine.musicTrack`; gameplay ducking
-  (0.22 → 0.085 while playing/countdown). Track labels stay literal
-  (SONG 1–12) until real names land.
+  (0.22 → 0.085 while playing/countdown). Pickable two ways: scrollable
+  dropdown **and** ◀ ▶ cycle buttons (same selection path, wraps over all 13
+  states). Track labels stay literal (SONG 1–12) until real names land.
 
 ## Current state & open work
 

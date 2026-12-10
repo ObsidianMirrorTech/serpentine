@@ -2,7 +2,7 @@
 
 Running log of upcoming and completed work. Update as phases land.
 Last updated: procedural music system DONE (12 tracks / 6 moods, lookahead
-scheduler, MUSIC dropdown in Settings, gameplay ducking). Tutorial realm +
+scheduler, MUSIC dropdown + ◀ ▶ cycle buttons in Settings, gameplay ducking). Tutorial realm +
 realm-grouped level select also done (9 levels across 3 realms; engine adds
 explicit body/crystals/pickups, crystalSpawn suppression, reachCrystal goal).
 Phases 0–6, RC5, A–E, panel walls, ghost rewrite, and shell-rendering removal
@@ -562,9 +562,11 @@ SETTINGS SUBMENU (planned, not yet built):
 - [x] Signal path: voices → trackGain (per-track fade = instant switching)
       → bus (music level + duck) → synth.master (global mute still works).
 - [x] Settings: MUSIC row in Settings = native scrollable dropdown
-      (OFF + SONG 1…12, literal labels until real names land), persisted as
+      (OFF + SONG 1…12, literal labels until real names land) **plus ◀ ▶
+      cycle buttons** (same selection path, wraps over all 13 states) —
+      both navigation routes from the spec are implemented. Persisted as
       `serpentine.musicTrack`. Selecting a track unlocks audio immediately
-      (the change event is a user gesture) — mouse-only players included.
+      (the change/click event is a user gesture) — mouse-only players included.
 - [x] Ducking: music ducks 0.22 → 0.085 while playing/countdown (frame
       callback hook, no-op when unchanged); full level in menus/pause/cards.
 - [x] Diagnostics: `__serpentine.music` exposed (dev hook).

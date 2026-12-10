@@ -260,6 +260,17 @@ select.toggle option {
   color: var(--accent);
 }
 
+/* Music picker: ◀ [dropdown] ▶ — arrows cycle tracks, dropdown jumps. */
+.music-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.music-picker .toggle {
+  padding: 0.3rem 0.6rem;
+  line-height: 1;
+}
+
 /* Main-menu level-select buttons: full-width stacked list. */
 #menu-levels { margin-bottom: 1rem; }
 .level-btn { display: block; width: 100%; margin: 0.35rem 0; text-align: left; }

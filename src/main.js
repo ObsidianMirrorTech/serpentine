@@ -414,6 +414,8 @@ function boot() {
   const elSetGhost = doc.getElementById('set-ghost');
   const elSetFloorGrid = doc.getElementById('set-floorgrid');
   const elSetMusic = doc.getElementById('set-music');
+  const elSetMusicPrev = doc.getElementById('set-music-prev');
+  const elSetMusicNext = doc.getElementById('set-music-next');
 
   function isSlowOn() {
     return slowMode === 'toggle' ? slowToggled : slowHeld;
@@ -492,6 +494,10 @@ function boot() {
   if (elSetGhost) elSetGhost.addEventListener('click', () => setGhostMode(ghostMode === 'wire' ? 'alpha' : 'wire'));
   if (elSetFloorGrid) elSetFloorGrid.addEventListener('click', () => setFloorGrid(!floorGrid));
   if (elSetMusic) elSetMusic.addEventListener('change', () => setMusicTrack(parseInt(elSetMusic.value, 10) || 0));
+  // ◀ ▶ cycle buttons: same selection path as the dropdown (wrap over
+  // OFF + SONG 1…12). Keyboard/controller-friendly alternative to the list.
+  if (elSetMusicPrev) elSetMusicPrev.addEventListener('click', () => setMusicTrack((musicTrack + 12) % 13));
+  if (elSetMusicNext) elSetMusicNext.addEventListener('click', () => setMusicTrack((musicTrack + 1) % 13));
 
   /** True when an attract-mode submenu overlay is showing — Enter/Space
    *  must not start the game from inside a submenu. */
