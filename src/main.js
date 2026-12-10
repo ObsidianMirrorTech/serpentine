@@ -19,6 +19,7 @@ import { createLoop } from './loop.js';
 import { Scene } from './view/scene.js';
 import { TravelFrame } from './gl/frame.js';
 import { Synth } from './audio/synth.js';
+import { MusicEngine } from './audio/music.js';
 import { Hud } from './ui/hud.js';
 import { Overlays, DEATH_TEXT } from './ui/overlays.js';
 import { attachControls, attachTouchButtons } from './ui/controls.js';
@@ -60,6 +61,7 @@ function boot() {
 
   const scene = new Scene(gl);
   const synth = new Synth();
+  const music = new MusicEngine(synth);
   const hud = new Hud(doc);
   const overlays = new Overlays(doc);
   const ency = new Encyclopedia(doc);
@@ -167,6 +169,9 @@ function boot() {
       } else if (div > 1) {
         snakeAlpha = state.snakeMoved ? alpha / div : (state.snakeAcc + alpha) / div;
       }
+      // Duck the music while the player is steering (playing/countdown);
+      // full level in menus, pause, and end cards.
+      music.duck(phase === 'playing' || phase === 'countdown');
       // scene.render expects CSS pixels + dpr (it converts internally).
       // Passing canvas.width/height here would double-apply dpr in the
       // viewport — on HiDPI phones that crops the frame to a quarter and
@@ -393,12 +398,22 @@ function boot() {
   try { floorGrid = globalThis.localStorage?.getItem(FLOOR_GRID_KEY) !== '0'; } catch { /* storage unavailable */ }
   scene.floorGrid = floorGrid;
 
+  // Background music track: 0 = off, 1..12. Persisted across sessions;
+  // shell-side only (audio/music.js never touches sim state).
+  const MUSIC_KEY = 'serpentine.musicTrack';
+  let musicTrack = 0;
+  try {
+    const v = parseInt(globalThis.localStorage?.getItem(MUSIC_KEY) ?? '0', 10);
+    musicTrack = Number.isInteger(v) && v >= 0 && v <= 12 ? v : 0;
+  } catch { /* storage unavailable */ }
+
   const elSetInvert = doc.getElementById('set-invert');
   const elSetSlow = doc.getElementById('set-slowmode');
   const elSetInvertMenu = doc.getElementById('set-invert-menu');
   const elSetSlowMenu = doc.getElementById('set-slowmode-menu');
   const elSetGhost = doc.getElementById('set-ghost');
   const elSetFloorGrid = doc.getElementById('set-floorgrid');
+  const elSetMusic = doc.getElementById('set-music');
 
   function isSlowOn() {
     return slowMode === 'toggle' ? slowToggled : slowHeld;
@@ -423,6 +438,7 @@ function boot() {
     if (elSetSlowMenu) elSetSlowMenu.textContent = slow;
     if (elSetGhost) elSetGhost.textContent = ghost;
     if (elSetFloorGrid) elSetFloorGrid.textContent = grid;
+    if (elSetMusic) elSetMusic.value = String(musicTrack);
   }
 
   function setInvert(v) {
@@ -458,12 +474,24 @@ function boot() {
     refreshSettingsUI();
   }
 
+  function setMusicTrack(v) {
+    musicTrack = v;
+    try { globalThis.localStorage?.setItem(MUSIC_KEY, String(musicTrack)); } catch { /* storage unavailable */ }
+    music.setTrack(musicTrack);
+    // The select's change event IS a user gesture — unlock audio now so the
+    // chosen track starts immediately, even for mouse-only players.
+    music.resume();
+    synth.click();
+    refreshSettingsUI();
+  }
+
   if (elSetInvert) elSetInvert.addEventListener('click', () => setInvert(!invertV));
   if (elSetSlow) elSetSlow.addEventListener('click', () => setSlowMode(slowMode === 'hold' ? 'toggle' : 'hold'));
   if (elSetInvertMenu) elSetInvertMenu.addEventListener('click', () => setInvert(!invertV));
   if (elSetSlowMenu) elSetSlowMenu.addEventListener('click', () => setSlowMode(slowMode === 'hold' ? 'toggle' : 'hold'));
   if (elSetGhost) elSetGhost.addEventListener('click', () => setGhostMode(ghostMode === 'wire' ? 'alpha' : 'wire'));
   if (elSetFloorGrid) elSetFloorGrid.addEventListener('click', () => setFloorGrid(!floorGrid));
+  if (elSetMusic) elSetMusic.addEventListener('change', () => setMusicTrack(parseInt(elSetMusic.value, 10) || 0));
 
   /** True when an attract-mode submenu overlay is showing — Enter/Space
    *  must not start the game from inside a submenu. */
@@ -589,6 +617,7 @@ function boot() {
     },
     onAnyInput() {
       synth.ensure(); // unlock audio on first gesture
+      music.resume(); // start/continue background music once unlocked
     },
   };
 
@@ -623,6 +652,7 @@ function boot() {
   overlays.show('title');
   hud.setBest(globalScore(progress));
   refreshMenu();
+  music.setTrack(musicTrack); // restore saved track (starts on first gesture)
   hud.update(state, loop.getTickMs(), TUNING.COMBO_WINDOW, invertV, isSlowOn());
 
   // Win-card buttons (next level / main menu).
@@ -741,6 +771,7 @@ function boot() {
     get inputLog() { return inputLog; },
     get levelId() { return levelDef.id; },
     get progress() { return progress; },
+    get music() { return music; },
     replay() {
       return runReplay(flags.seed ?? 1, { ...worldOptionsFor(levelDef), mode }, inputLog);
     },

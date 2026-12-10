@@ -16,7 +16,7 @@ Work log / phase history lives in **`TODO.md`** — read it for current state.
 | `src/view/` | Rendering: `scene.js` (frame driver target), `arena.js` (geometry builders), `snake-body.js`, `item-art.js` (shared item art), `ghost.js` (occlusion ghosting kernel), `shell.js` (shell proximity wire-grid), `particles.js` | touch sim state (read-only ok) |
 | `src/ui/` | DOM overlays: `main.js`-facing `overlays.js`, `hud.js`, `controls.js`, `encyclopedia.js` | import sim internals beyond public API |
 | `src/defs/` | Entity registry: one file per entity + `_preview.js` helpers. `index.js` is **generated** — never hand-edit | hand-edit `index.js` (run the generator instead) |
-| `src/audio/` | `synth.js` (WebAudio synth) | — |
+| `src/audio/` | `synth.js` (WebAudio synth), `music.js` (procedural 12-track music engine + lookahead scheduler) | — |
 | `src/progress.js` | Shell-side localStorage persistence (`serpentine.progress`) | be imported by sim |
 | `src/main.js` | The **shell**: phases (attract/countdown/playing/paused/gameover/levelclear), menus, settings, HUD wiring | put game rules here |
 | `src/loop.js` | Fixed-tick loop with injected time | — |
@@ -96,8 +96,8 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
   inputLog, levelId, progress, replay(), level()). Dev-only URL flag `?level=N`
   bypasses the unlock chain.
 - Settings persistence keys: `serpentine.invertV`, `serpentine.slowMode`,
-  `serpentine.ghostMode`, `serpentine.floorGrid`, plus `serpentine.progress`
-  (progress store).
+  `serpentine.ghostMode`, `serpentine.floorGrid`, `serpentine.musicTrack`,
+  plus `serpentine.progress` (progress store).
 - Known environment quirks: autopilot/replay suites can exceed sandbox CPU caps
   (use `REPLAY_TICKS=15`); run them on real hardware for full budgets.
 
@@ -171,6 +171,14 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
   "??? — LOCKED". Label is **realm** (not "world") to avoid sim `createWorld`/
   `WorldState` terminology collision.
 
+**Audio** (`src/audio/`, shell-side)
+- Music is fully procedural (`music.js`): 12 loops / 6 moods (drift, pulse,
+  drive, void, crystal, neon), lookahead scheduler against the AudioContext
+  clock (gapless, drift-free), routed under `synth.master` so global mute
+  still works. Selection persists as `serpentine.musicTrack`; gameplay ducking
+  (0.22 → 0.085 while playing/countdown). Track labels stay literal
+  (SONG 1–12) until real names land.
+
 ## Current state & open work
 
 Read **`TODO.md`** for the authoritative running log. As of this writing:
@@ -180,7 +188,8 @@ Read **`TODO.md`** for the authoritative running log. As of this writing:
   twist fix, **panel walls** (`sim/walls.js` + three-way safe/stop/kill hierarchy
   + whole-panel ghost rule), **tutorial realm** (realm-grouped level select,
   TUT1–TUT6 + VOID1 + LEVEL1–LEVEL2, explicit body/crystals/pickups, `reachCrystal`
-  goal, `crystalSpawn` suppression).
+  goal, `crystalSpawn` suppression), **procedural music** (`audio/music.js` —
+  12 tracks / 6 moods, lookahead scheduler, MUSIC dropdown, gameplay ducking).
 - Open: Shop UI (credits have no sink yet), narrative/story field, real-device
   mobile camera testing.
 

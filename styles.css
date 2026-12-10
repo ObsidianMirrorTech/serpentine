@@ -249,6 +249,17 @@ html, body {
 .toggle:hover { border-color: var(--accent); }
 .toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Music dropdown: matches the .toggle pills; native scrollable option list. */
+select.toggle {
+  appearance: auto;
+  padding-right: 0.7rem;
+  max-width: 12rem;
+}
+select.toggle option {
+  background: rgba(10, 14, 28, 0.95);
+  color: var(--accent);
+}
+
 /* Main-menu level-select buttons: full-width stacked list. */
 #menu-levels { margin-bottom: 1rem; }
 .level-btn { display: block; width: 100%; margin: 0.35rem 0; text-align: left; }

@@ -1,11 +1,13 @@
 # Serpentine — Level Framework, Progression & Menus Plan
 
 Running log of upcoming and completed work. Update as phases land.
-Last updated: tutorial realm + realm-grouped level select DONE (9 levels across
-3 realms; engine adds explicit body/crystals/pickups, crystalSpawn suppression,
-reachCrystal goal). Phases 0–6, RC5, A–E, panel walls, ghost rewrite, and
-shell-rendering removal all done. Remaining: shop UI, narrative, story field,
-real-device mobile camera testing.
+Last updated: procedural music system DONE (12 tracks / 6 moods, lookahead
+scheduler, MUSIC dropdown in Settings, gameplay ducking). Tutorial realm +
+realm-grouped level select also done (9 levels across 3 realms; engine adds
+explicit body/crystals/pickups, crystalSpawn suppression, reachCrystal goal).
+Phases 0–6, RC5, A–E, panel walls, ghost rewrite, and shell-rendering removal
+all done. Remaining: shop UI, narrative, story field, real-device mobile
+camera testing.
 
 ## Agreed batch (locked 2026-12) — execution phases
 
@@ -548,6 +550,31 @@ SETTINGS SUBMENU (planned, not yet built):
       (70 wall cells, 1 crystal, chill placed, reachCrystal goal).
 - [x] Tests: levels.test.js 15/15 (realm grouping, tutorial assertions, explicit
       body/crystals, reachCrystal goal). Full suite 142/142, check green.
+
+### Procedural music system  [DONE — 2026-12-10]
+- [x] `src/audio/music.js`: 12 seamless loops across 6 moods (drift, pulse,
+      drive, void, crystal, neon — 2 tracks each), all oscillator-synthesized
+      at runtime. Zero assets, zero dependencies, shell-side only.
+- [x] Lookahead scheduler (25 ms timer, ~120 ms window against the
+      AudioContext clock): gapless, drift-free loops; patterns resolve to the
+      tonic at the loop point. Voices: pad, bass (6 styles), lead (5 styles),
+      optional percussion (kick/hat).
+- [x] Signal path: voices → trackGain (per-track fade = instant switching)
+      → bus (music level + duck) → synth.master (global mute still works).
+- [x] Settings: MUSIC row in Settings = native scrollable dropdown
+      (OFF + SONG 1…12, literal labels until real names land), persisted as
+      `serpentine.musicTrack`. Selecting a track unlocks audio immediately
+      (the change event is a user gesture) — mouse-only players included.
+- [x] Ducking: music ducks 0.22 → 0.085 while playing/countdown (frame
+      callback hook, no-op when unchanged); full level in menus/pause/cards.
+- [x] Diagnostics: `__serpentine.music` exposed (dev hook).
+- [x] Tests: music.test.js 6/6 (track/mood table integrity, inert pre-gesture
+      behavior, id validation). Full suite 148/148, check green.
+- [x] Browser-verified: dropdown renders, selection persists + restores on
+      reload, trusted-gesture unlock (ctx running), scheduler loops, duck
+      ramp 0.22→0.085→0.22, mid-playback track switch. (Gameplay-duck hook
+      not observable in hidden-tab testing — rAF throttled; hook line +
+      phase transitions verified in code.)
 
 ### Later (agreed direction, not scheduled)
 - Shop UI (spend credits on upgrades/items) — store + currency ready, UI deferred.
