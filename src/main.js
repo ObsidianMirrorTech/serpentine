@@ -312,7 +312,9 @@ function boot() {
     if (!elLevels) return;
     elLevels.textContent = '';
     // Realm-grouped level select: one header per realm, level buttons under it.
-    // A realm whose first level is locked shows as a locked header.
+    // A realm shows "??? — LOCKED" only when NONE of its levels is unlocked;
+    // one unlocked level anywhere in the realm reveals the header (and just
+    // that button). Lock state is per level, never per realm head.
     for (const realm of REALMS) {
       const realmLevels = realm.levels.map((id) => levelById(id)).filter(Boolean);
       if (realmLevels.length === 0) continue;
