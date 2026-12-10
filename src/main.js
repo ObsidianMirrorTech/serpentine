@@ -93,6 +93,7 @@ function boot() {
   let camIdx = 0;
   let muted = false;
   let deathAt = 0;
+  let levelsPage = 0; // realm page shown in the level select (one realm per page)
 
   const loop = createLoop({
     now: () => performance.now(),
@@ -308,41 +309,54 @@ function boot() {
         ? `CREDITS ${progress.credits} · GLOBAL BEST ${globalScore(progress)}`
         : '';
     }
+    renderLevelsPage();
+  }
+
+  /**
+   * Render the current realm page of the level select — encyclopedia-style
+   * pagination: one realm per page, ‹ › arrows + page counter. A realm shows
+   * "??? — LOCKED" only when NONE of its levels is unlocked; lock state is
+   * per level, never per realm head. The overlay's data-realm attribute
+   * drives the per-realm translucent background (styles.css).
+   */
+  function renderLevelsPage() {
     const elLevels = doc.getElementById('menu-levels');
     if (!elLevels) return;
+    const page = Math.max(0, Math.min(levelsPage, REALMS.length - 1));
+    levelsPage = page;
+    const realm = REALMS[page];
+    const realmLevels = realm.levels.map((id) => levelById(id)).filter(Boolean);
+    const anyUnlocked = realmLevels.some((l) => isUnlocked(progress, l.id));
+    const elOverlay = doc.getElementById('overlay-levels');
+    if (elOverlay) elOverlay.dataset.realm = realm.id;
+    const elName = doc.getElementById('levels-realm-name');
+    if (elName) elName.textContent = anyUnlocked ? realm.name.toUpperCase() : '??? — LOCKED';
+    const elCounter = doc.getElementById('levels-counter');
+    if (elCounter) elCounter.textContent = `${page + 1} / ${REALMS.length}`;
+    const elPrev = doc.getElementById('levels-prev');
+    if (elPrev) elPrev.disabled = page === 0;
+    const elNext = doc.getElementById('levels-next');
+    if (elNext) elNext.disabled = page === REALMS.length - 1;
     elLevels.textContent = '';
-    // Realm-grouped level select: one header per realm, level buttons under it.
-    // A realm shows "??? — LOCKED" only when NONE of its levels is unlocked;
-    // one unlocked level anywhere in the realm reveals the header (and just
-    // that button). Lock state is per level, never per realm head.
-    for (const realm of REALMS) {
-      const realmLevels = realm.levels.map((id) => levelById(id)).filter(Boolean);
-      if (realmLevels.length === 0) continue;
-      const anyUnlocked = realmLevels.some((l) => isUnlocked(progress, l.id));
-      const header = doc.createElement('div');
-      header.className = 'realm-header';
-      header.textContent = anyUnlocked ? realm.name.toUpperCase() : '??? — LOCKED';
-      elLevels.appendChild(header);
-      for (const lvl of realmLevels) {
-        const unlocked = isUnlocked(progress, lvl.id);
-        const btn = doc.createElement('button');
-        btn.type = 'button';
-        btn.className = 'toggle level-btn';
-        if (unlocked) {
-          const best = progress.bests[lvl.id];
-          btn.textContent = `${lvl.name}${Number.isFinite(best) ? ` — BEST ${best}` : ''}`;
-          btn.addEventListener('click', () => {
-            if (phase !== 'attract') return;
-            levelDef = lvl;
-            startGame();
-          });
-        } else {
-          btn.textContent = '??? — LOCKED';
-          btn.disabled = true;
-          btn.classList.add('locked');
-        }
-        elLevels.appendChild(btn);
+    for (const lvl of realmLevels) {
+      const unlocked = isUnlocked(progress, lvl.id);
+      const btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toggle level-btn';
+      if (unlocked) {
+        const best = progress.bests[lvl.id];
+        btn.textContent = `${lvl.name}${Number.isFinite(best) ? ` — BEST ${best}` : ''}`;
+        btn.addEventListener('click', () => {
+          if (phase !== 'attract') return;
+          levelDef = lvl;
+          startGame();
+        });
+      } else {
+        btn.textContent = '??? — LOCKED';
+        btn.disabled = true;
+        btn.classList.add('locked');
       }
+      elLevels.appendChild(btn);
     }
   }
 
@@ -675,9 +689,21 @@ function boot() {
   const elBtnLevels = doc.getElementById('btn-levels');
   if (elBtnLevels) elBtnLevels.addEventListener('click', () => {
     if (phase !== 'attract') return;
+    // Always open on the first realm page (Tutorial) — the game's front door,
+    // matching the encyclopedia's reset-to-page-0 behaviour. Page forward with ›.
+    levelsPage = 0;
+    renderLevelsPage();
     overlays.show('levels');
     synth.click();
   });
+  const elLevelsPrev = doc.getElementById('levels-prev');
+  const elLevelsNext = doc.getElementById('levels-next');
+  if (elLevelsPrev) elLevelsPrev.addEventListener('click', () => { levelsPage--; renderLevelsPage(); synth.click(); });
+  if (elLevelsNext) elLevelsNext.addEventListener('click', () => { levelsPage++; renderLevelsPage(); synth.click(); });
+  // Build stamp: proves at a glance which build the browser is running
+  // (stale-cache debugging aid).
+  const elBuildStamp = doc.getElementById('build-stamp');
+  if (elBuildStamp) elBuildStamp.textContent = 'BUILD 2026.12.10 · realm-pages';
   const elLevelsBack = doc.getElementById('levels-back');
   if (elLevelsBack) elLevelsBack.addEventListener('click', () => {
     overlays.show('title');

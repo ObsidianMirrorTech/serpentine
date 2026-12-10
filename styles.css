@@ -280,16 +280,52 @@ select.toggle option {
   cursor: default;
   border-style: dashed;
 }
-/* Realm headers group the level list into themed chapters. */
-.realm-header {
-  margin: 0.9rem 0 0.25rem;
-  font-size: 0.72rem;
-  letter-spacing: 0.22em;
-  color: var(--dim);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-  padding-bottom: 0.2rem;
+/* Realm pager (level select): one realm per page, encyclopedia-style. */
+.levels-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  margin: 0.4rem 0 0.9rem;
 }
-.realm-header:first-child { margin-top: 0; }
+.levels-page-btn {
+  min-width: 2.2rem;
+  font-size: 1rem;
+  line-height: 1;
+}
+.levels-page-btn:disabled { opacity: 0.35; }
+.levels-page-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  min-width: 9rem;
+}
+#levels-realm-name {
+  font-size: clamp(0.8rem, 2vmin, 1rem);
+  letter-spacing: 0.22em;
+  color: var(--accent);
+}
+.levels-counter {
+  font-size: clamp(0.6rem, 1.6vmin, 0.75rem);
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+
+/* Per-realm translucent menu background. Placeholder tints keyed off ONE
+   custom property per realm — swap these for the real realm art/tints. */
+#overlay-levels { --realm-tint: rgba(122, 168, 255, 0.16); }
+#overlay-levels[data-realm="tutorial"]   { --realm-tint: rgba(255, 196, 110, 0.15); }
+#overlay-levels[data-realm="validation"] { --realm-tint: rgba(124, 78, 220, 0.18); }
+#overlay-levels[data-realm="crystal"]    { --realm-tint: rgba(96, 226, 255, 0.15); }
+#overlay-levels .levels-card {
+  background:
+    radial-gradient(ellipse at 50% -10%, var(--realm-tint), transparent 72%),
+    var(--card);
+}
+
+/* Build stamp on the title screen: proves which build the browser runs. */
+.build-stamp { margin-top: 0.8rem; opacity: 0.55; font-size: 0.65rem; }
 /* Main-menu vertical stack (controller/keyboard-friendly). */
 .menu-stack { display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 1rem; }
 .menu-item { display: block; width: 100%; text-align: center; padding: 0.65rem 1rem; }

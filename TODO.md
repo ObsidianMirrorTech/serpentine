@@ -522,11 +522,10 @@ SETTINGS SUBMENU (planned, not yet built):
       green, probe-camera allOK.
 
 ### Tutorial realm + realm-grouped level select  [DONE — 2026-12-09]
-- [x] Realm grouping: `REALMS` (levels.js) groups levels for level select —
-      tutorial → the void → crystal. `refreshMenu` (main.js) renders a realm
-      header per group with level buttons beneath; a realm with nothing unlocked
-      shows "??? — LOCKED". Label is **realm** (not "world") to avoid colliding
-      with sim `createWorld`/`WorldState` terminology.
+- [x] Realm grouping: `REALMS` (levels.js) groups levels — tutorial → the void
+      → crystal. Level select is **paged by realm** (one realm per page, ‹ › +
+      counter); a realm with nothing unlocked shows "??? — LOCKED". Label is
+      **realm** (not "world") to avoid colliding with sim `createWorld`/`WorldState`.
 - [x] 9 levels, linear chain: TUT1–TUT6 (tutorial), VOID1 (validation),
       LEVEL1–LEVEL2 (crystal). Fresh-store default unlock is `tut1`.
 - [x] Save migration v1 → v2 (progress.js): pre-tutorial-realm stores unlock
@@ -555,6 +554,23 @@ SETTINGS SUBMENU (planned, not yet built):
       (70 wall cells, 1 crystal, chill placed, reachCrystal goal).
 - [x] Tests: levels.test.js 15/15 (realm grouping, tutorial assertions, explicit
       body/crystals, reachCrystal goal). Full suite 142/142, check green.
+
+### Realm-paged level select + per-realm backgrounds  [DONE — 2026-12-10]
+- [x] Level select reworked from a flat realm-header list into encyclopedia-style
+      **pagination**: one realm per page with ‹ › arrows + a page counter
+      (`renderLevelsPage` in main.js). Opens on the Tutorial page (page 0),
+      matching the encyclopedia's reset-to-page-0 behaviour.
+- [x] Per-realm translucent background: `#overlay-levels[data-realm]` drives a
+      single `--realm-tint` custom property per realm (styles.css) — placeholder
+      tints (tutorial amber / void violet / crystal cyan) ready to be swapped for
+      the real realm art. The overlay's `data-realm` attribute is set on each page
+      render.
+- [x] Build stamp on the title screen (`BUILD 2026.12.10 · realm-pages`) — a
+      stale-cache debugging aid so it's obvious which build the browser runs.
+- [x] Verified in-browser with a migrated v1 save: LEVELS opens on Tutorial with
+      First Light playable; paging to The Void ("??? — LOCKED") and Crystal (both
+      levels + BEST scores); end-clamp and back-navigation work; clicking First
+      Light starts the run (phase countdown, levelId tut1).
 
 ### Procedural music system  [DONE — 2026-12-10]
 - [x] `src/audio/music.js`: 12 seamless loops across 6 moods (drift, pulse,

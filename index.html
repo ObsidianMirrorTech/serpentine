@@ -47,6 +47,7 @@
         <li><b>Space</b> slow down · <b>Tab</b> use item · <b>C</b> camera</li>
         <li><b>P</b> pause · <b>M</b> mute · <b>V</b> invert Y</li>
       </ul>
+      <p class="hint build-stamp" id="build-stamp"></p>
     </div>
   </div>
 
@@ -99,10 +100,18 @@
     </div>
   </div>
 
-  <div id="overlay-levels" class="overlay" hidden>
-    <div class="card">
+  <div id="overlay-levels" class="overlay" data-realm="tutorial" hidden>
+    <div class="card levels-card">
       <h1>LEVELS</h1>
       <p class="hint">Clear a level to unlock the next.</p>
+      <div class="levels-pager">
+        <button id="levels-prev" class="toggle levels-page-btn" type="button" aria-label="Previous realm">‹</button>
+        <div class="levels-page-head">
+          <span id="levels-realm-name">TUTORIAL</span>
+          <span id="levels-counter" class="levels-counter">1 / 3</span>
+        </div>
+        <button id="levels-next" class="toggle levels-page-btn" type="button" aria-label="Next realm">›</button>
+      </div>
       <div id="menu-levels"></div>
       <p class="cta">
         <button id="levels-back" class="toggle" type="button">BACK</button>

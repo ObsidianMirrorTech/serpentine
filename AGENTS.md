@@ -166,10 +166,12 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
   (‹ ›), never scrolls (auto-fits viewport).
 - Entity registry: one file per entity in `src/defs/` + generator script
   (zero-touch automation). Registry mirrors tuning (safer, smaller blast radius).
-- Level select is grouped by **realm** (`REALMS` in `levels.js`): a realm header
-  per group with its level buttons beneath; a realm with nothing unlocked shows
-  "??? — LOCKED". Label is **realm** (not "world") to avoid sim `createWorld`/
-  `WorldState` terminology collision.
+- Level select is **paged by realm** (`REALMS` in `levels.js`), encyclopedia-style:
+  one realm per page with ‹ › arrows + a page counter, opening on the Tutorial
+  page. A realm with nothing unlocked shows "??? — LOCKED". Each page carries a
+  translucent per-realm background tint (`#overlay-levels[data-realm]` →
+  `--realm-tint` in `styles.css`). Label is **realm** (not "world") to avoid sim
+  `createWorld`/`WorldState` terminology collision.
 
 **Audio** (`src/audio/`, shell-side)
 - Music is fully procedural (`music.js`): 12 loops / 6 moods (drift, pulse,
