@@ -200,7 +200,9 @@ function extrude(mb, s, cx, cy, cz, r, rot, cr, cg, cb, glow) {
   // Rotate a local (x, z) offset about Y and place in world space.
   const X = (px, pz) => cx + (px * cos - pz * sin) * r;
   const Z = (px, pz) => cz + (px * sin + pz * cos) * r;
-  const NX = (nx, nz) => -nx * sin + nz * cos;
+  // Normals rotate with the SAME matrix as positions (a rotation, not a
+  // reflection) so they stay unit-length and point the right way.
+  const NX = (nx, nz) => nx * cos - nz * sin;
   const NZ = (nx, nz) => nx * sin + nz * cos;
 
   for (const poly of s.polys) {
@@ -237,10 +239,12 @@ function extrude(mb, s, cx, cy, cz, r, rot, cr, cg, cb, glow) {
         X(ax, -d / 2), ya, Z(ax, -d / 2),
         NX(0, -1), 0, NZ(0, -1), cr * 0.85, cg * 0.85, cb * 0.85, glow * 0.6,
       );
-      // Side wall: outward 2D normal (dy,-dx)·sgn, rotated about Y.
+      // Side wall: outward 2D normal. For a CCW polygon the outward normal of
+      // edge (a→b) is (dy,-dx); for CW it is (-dy,dx). (The old code had this
+      // sign inverted, pointing every side wall inward.)
       const ex = bx - ax, ey = by - ay;
       const el = Math.hypot(ex, ey) || 1;
-      const ox = (-ey / el) * sgn, oy = (ex / el) * sgn;
+      const ox = (ey / el) * sgn, oy = (-ex / el) * sgn;
       const onx = NX(ox, 0), onz = NZ(ox, 0);
       const sr = cr * 0.72, sg = cg * 0.72, sb = cb * 0.72;
       mb.tri(
@@ -264,15 +268,18 @@ function torus(mb, cx, cy, cz, r, rot, cr, cg, cb, glow) {
   const R = r * 0.78, tr = r * 0.3;
   const NA = 10, NB = 6;
   const cos = Math.cos(rot), sin = Math.sin(rot);
-  // Point on the torus surface + its normal, then rotated about Y.
+  // Upright torus: the main circle sits in the XY plane (a vertical ring),
+  // the tube is swept around it, then the whole thing spins about Y.
   const P = (a, b) => {
     const rr = R + tr * Math.cos(b);
-    const x = rr * Math.cos(a), y = tr * Math.sin(b), z = rr * Math.sin(a);
+    const x = rr * Math.cos(a), y = rr * Math.sin(a), z = tr * Math.sin(b);
     return [cx + x * cos - z * sin, cy + y, cz + x * sin + z * cos];
   };
   const N = (a, b) => {
-    const nx = Math.cos(b) * Math.cos(a), ny = Math.sin(b), nz = Math.cos(b) * Math.sin(a);
-    return [-nx * sin + nz * cos, ny, nx * sin + nz * cos];
+    // Outward normal points away from the tube's centre circle; rotate exactly
+    // like P (no reflection).
+    const nx = Math.cos(b) * Math.cos(a), ny = Math.cos(b) * Math.sin(a), nz = Math.sin(b);
+    return [nx * cos - nz * sin, ny, nx * sin + nz * cos];
   };
   for (let i = 0; i < NA; i++) {
     for (let j = 0; j < NB; j++) {
