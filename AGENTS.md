@@ -199,7 +199,10 @@ Read **`TODO.md`** for the authoritative running log. As of this writing:
   + whole-panel ghost rule), **tutorial realm** (realm-grouped level select,
   TUT1–TUT6 + VOID1 + LEVEL1–LEVEL2, explicit body/crystals/pickups, `reachCrystal`
   goal, `crystalSpawn` suppression), **procedural music** (`audio/music.js` —
-  12 tracks / 6 moods, lookahead scheduler, MUSIC dropdown, gameplay ducking).
+  12 tracks / 6 moods, lookahead scheduler, MUSIC dropdown, gameplay ducking),
+  **roomed levels** (`buildRoomPartition` in `levels.js` — every arena now has
+  room structure; partitions are stop-wall x-planes with a centred doorway,
+  inset from the shell so the proximity grid never overlaps a wall).
 - Open: Shop UI (credits have no sink yet), narrative/story field, real-device
   mobile camera testing.
 

@@ -632,5 +632,24 @@ SETTINGS SUBMENU (planned, not yet built):
 - Narrative/story content per level (field reserved now).
 - RC4 — camera up-vector smoothing (user-hold).
 
+### Roomed levels — every arena divided into connected rooms  [DONE — 2026-12-10]
+- [x] Every level now has room structure. Added `buildRoomPartition(arena, x,
+      holeY=5, holeZ=5)` (levels.js): a full x-plane stop-wall with a centred
+      doorway hole, splitting the arena into two connected chambers linked by
+      the opening. Stop-wall hazard = recoverable bump+pin, never death.
+- [x] Applied: TUT1 (x=10), TUT2 (x=10, alongside the stop-ring), TUT3 (x=10),
+      TUT5 (x=10, alongside the pillars), VOID1 (x=12), LEVEL1 (x=15). Levels
+      that already had room architecture stay as-is: TUT4 (crystal curtain),
+      TUT6 (vault wall + door), LEVEL2 (gate wall + door).
+- [x] Block distance respected: partitions sit at the arena midpoint (far from
+      the shell), so the SHELL_PROX=3 proximity grid never overlaps a wall.
+- [x] Fruit-only tutorial purity preserved: partitions add walls, not zones;
+      every tutorial zone stays `kind: 'fruit'` (regression test still green).
+- [x] Verified: 155/155 tests pass, `npm run check` green, probe-itemart +
+      probe-ency allOK. Encyclopedia and game both consume `item-art.js`, so
+      the shared-source normal fix (59b069c) already makes them render
+      identically — no encyclopedia.js change needed.
+
+
 ## Open questions
 (none — all resolved; caps deferred by design)

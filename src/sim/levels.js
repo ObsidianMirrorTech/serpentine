@@ -120,6 +120,31 @@ function buildTutPillarWalls(positions) {
   });
 }
 
+/**
+ * Build a room partition: a full x-plane wall at coordinate `x` with a doorway
+ * hole centred vertically and horizontally. The hole spans `holeY` cells
+ * vertically (centred) and `holeZ` cells deep (centred). All other cells on
+ * the plane are permanent wall. Returns a single planar wall group.
+ *
+ * This creates two connected rooms (x < partition and x > partition) linked
+ * by the doorway. Walls are inset ≥4 from arena edges to respect shell
+ * proximity (SHELL_PROX=3), so the boundary grid never overlaps the wall.
+ */
+function buildRoomPartition(a, x, holeY = 5, holeZ = 5) {
+  const cells = [];
+  const yMid = (a.y / 2) | 0;
+  const zMid = (a.z / 2) | 0;
+  const y0 = yMid - ((holeY / 2) | 0);
+  const z0 = zMid - ((holeZ / 2) | 0);
+  for (let z = 0; z < a.z; z++) {
+    for (let y = 0; y < a.y; y++) {
+      const inHole = y >= y0 && y < y0 + holeY && z >= z0 && z < z0 + holeZ;
+      if (!inHole) cells.push(idxOf(a, x, y, z));
+    }
+  }
+  return { cells: Int32Array.from(cells), axis: 'x', hazard: 'stop' };
+}
+
 // ---------------------------------------------------------------------------
 // Level descriptors
 // ---------------------------------------------------------------------------
@@ -132,13 +157,17 @@ const LEVEL1_BOX = Object.freeze({
 
 /**
  * Level 1 — the classic crystal arena (doubled to 30x20x30), now with a goal
- * (eat 12 fruit) and a tutorial SHIELD consumable placed in the arena.
+ * (eat 12 fruit), a tutorial SHIELD consumable, and a room partition.
  *
  * Classic mixed arena: a fruit-dominant base zone plus a small, explicitly
  * declared set of power-ups (bounded stock, one-on-map each). This is the
  * per-level rule engine — there is no global lottery. Fruit weight 6 vs 1 per
  * power-up keeps fruit the staple (~60% of spawns). Tune freely: remove a zone
  * to drop that power-up, or adjust weight/stock/concurrent to re-balance.
+ *
+ * Room partition at x=15 splits the arena into two connected chambers, each
+ * with its own fruit population. The doorway lets the snake travel between
+ * rooms to hunt fruit across the full arena.
  */
 export const LEVEL1 = Object.freeze({
   id: 'level1',
@@ -153,7 +182,7 @@ export const LEVEL1 = Object.freeze({
     makeZone({ ...LEVEL1_BOX, name: 'prism', kind: 'prism', inset: 1, concurrent: 1, stock: 3, weight: 1 }),
   ]),
   doors: [],
-  walls: [],
+  walls: Object.freeze([buildRoomPartition(LEVEL1_ARENA, 15)]),
   keys: [],
   items: [{ itemId: 'shield', x: 6, y: 10, z: 24 }],
   shards: [],
@@ -189,7 +218,7 @@ export const LEVEL2 = Object.freeze({
   }),
 });
 
-/** T1 — First Light: eat 5 fruit in an empty box. Nothing to die to. */
+/** T1 — First Light: eat 5 fruit in two connected rooms. Nothing to die to. */
 export const TUT1 = Object.freeze({
   id: 'tut1',
   name: 'First Light',
@@ -197,7 +226,7 @@ export const TUT1 = Object.freeze({
   arena: TUT_ARENA,
   zones: TUT_ZONES,
   doors: [],
-  walls: [],
+  walls: Object.freeze([buildRoomPartition(TUT_ARENA, 10)]),
   keys: [],
   items: [],
   shards: [],
@@ -209,7 +238,9 @@ export const TUT1 = Object.freeze({
   }),
 });
 
-/** T2 — The Long Snake: a looped starting body around the fruit; stop walls. */
+/** T2 — The Long Snake: a looped starting body around the fruit; stop-wall ring.
+ *  The ring IS this level's roomed structure (a walled enclosure) — no extra
+ *  partition, which would collide with the looped body and muddy the lesson. */
 export const TUT2 = Object.freeze({
   id: 'tut2',
   name: 'The Long Snake',
@@ -230,7 +261,7 @@ export const TUT2 = Object.freeze({
   }),
 });
 
-/** T3 — Dangerous Crystals: eat fruit placed around a crystal cluster. */
+/** T3 — Dangerous Crystals: eat fruit placed around a crystal cluster; room partition. */
 export const TUT3 = Object.freeze({
   id: 'tut3',
   name: 'Dangerous Crystals',
@@ -238,7 +269,7 @@ export const TUT3 = Object.freeze({
   arena: TUT_ARENA,
   zones: TUT_ZONES,
   doors: [],
-  walls: [],
+  walls: Object.freeze([buildRoomPartition(TUT_ARENA, 10)]),
   keys: [],
   items: [],
   shards: [],
@@ -275,7 +306,7 @@ export const TUT4 = Object.freeze({
   }),
 });
 
-/** T5 — Slow Waters: a wide fast chamber; chill berry; stop-wall pillars. */
+/** T5 — Slow Waters: a wide fast chamber; chill berry; stop-wall pillars + room partition. */
 export const TUT5 = Object.freeze({
   id: 'tut5',
   name: 'Slow Waters',
@@ -284,8 +315,12 @@ export const TUT5 = Object.freeze({
   zones: TUT_ZONES,
   doors: [],
   // Full-height stop-wall pillars between spawn and goal: bumping one is a
-  // recoverable pin, never death (the recovery lesson).
-  walls: Object.freeze(buildTutPillarWalls([[15, 8], [15, 13], [16, 11], [16, 15], [17, 13]])),
+  // recoverable pin, never death (the recovery lesson). Room partition at x=10
+  // splits the arena into two connected chambers.
+  walls: Object.freeze([
+    ...buildTutPillarWalls([[15, 8], [15, 13], [16, 11], [16, 15], [17, 13]]),
+    buildRoomPartition(TUT_ARENA, 10),
+  ]),
   keys: [],
   items: [],
   shards: [],
@@ -324,7 +359,7 @@ export const TUT6 = Object.freeze({
   }),
 });
 
-/** V1 — The Blank: an empty world to validate navigation + the realm system. */
+/** V1 — The Blank: a validation world with room partitions to exercise navigation + the realm system. */
 export const VOID1 = Object.freeze({
   id: 'void1',
   name: 'The Blank',
@@ -334,7 +369,7 @@ export const VOID1 = Object.freeze({
     makeZone({ name: 'void', x0: 0, y0: 0, z0: 0, x1: VOID_ARENA.x - 1, y1: VOID_ARENA.y - 1, z1: VOID_ARENA.z - 1, inset: 1, concurrent: 3, stock: Infinity }),
   ]),
   doors: [],
-  walls: [],
+  walls: Object.freeze([buildRoomPartition(VOID_ARENA, 12)]),
   keys: [],
   items: [],
   shards: [],
