@@ -189,7 +189,8 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
   still works. Selection persists as `serpentine.musicTrack`; gameplay ducking
   (0.22 → 0.085 while playing/countdown). Pickable two ways: scrollable
   dropdown **and** ◀ ▶ cycle buttons (same selection path, wraps over all 13
-  states). Track labels stay literal (SONG 1–12) until real names land.
+  states). Track labels are generated from `TRACKS[].name` in main.js (single
+  source of truth) — e.g. "7 · THE BLANK"; no hardcoded SONG N text.
 
 ## Current state & open work
 

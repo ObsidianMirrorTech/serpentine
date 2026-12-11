@@ -37,6 +37,16 @@ test('track data is well-formed', () => {
   }
 });
 
+test('every track has a unique, non-empty full name', () => {
+  const names = new Set();
+  for (const t of TRACKS) {
+    assert.equal(typeof t.name, 'string', `track ${t.id}: name must be a string`);
+    assert.ok(t.name.trim().length > 0, `track ${t.id}: name must not be empty`);
+    names.add(t.name);
+  }
+  assert.equal(names.size, 12, 'track names must be unique');
+});
+
 test('mood parameter sets are well-formed', () => {
   for (const [name, m] of Object.entries(MOODS)) {
     assert.ok(Array.isArray(m.chord) && m.chord.length >= 3, `mood ${name}: chord`);

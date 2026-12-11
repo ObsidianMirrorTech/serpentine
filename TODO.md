@@ -661,6 +661,17 @@ load with `dev:false`), so RESTART PROGRESS clears it for free. Keyboard: the
 title is focusable; Enter/Space count as taps. Reserved as the home for future
 dev-only features. 2 new progress tests (157/157 green, check green).
 
+## Music track full names — picker generated from TRACKS [DONE — 2026-12-11]
+
+Every track in `music.js` gained a `name` field (Slow Tide, Amber Drift, Clean
+Run, Steady Signal, Tight Corridors, Combo Chain, The Blank, Nowhere To Go,
+Light On Its Feet, Classic Arena, Cabinet Glow, High-Score Chase — drawn from
+the existing mood comments). The MUSIC dropdown is now **generated from
+`TRACKS` at boot** in `main.js` ("7 · THE BLANK"); the hardcoded SONG 1–12
+options were removed from `index.html` — single source of truth, no label
+drift. ◀ ▶ cycle buttons unchanged (same selection path, same 13 states).
+New test: every track has a unique, non-empty full name (7/7 music green).
+
 
 ## Open questions
 (none — all resolved; caps deferred by design)

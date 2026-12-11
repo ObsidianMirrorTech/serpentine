@@ -75,27 +75,28 @@ export const MOODS = Object.freeze({
 /**
  * The 12 tracks. `prog` = per-bar chord roots in semitones from `root`
  * (cycled over the bar loop); `root` = tonic frequency in Hz (bass
- * register). Labels stay literal (SONG 1…12) until real names land.
+ * register). `name` = the track's full name — the MUSIC picker labels are
+generated from TRACKS (single source of truth), no hardcoded SONG N text.
  */
 export const TRACKS = Object.freeze([
   // Drift — ambient, spacious. Menus, unwinding, letting the world breathe.
-  { id: 1, mood: 'drift', bpm: 68, bars: 4, root: 110.00, prog: [0, 8, 3, 10] },
-  { id: 2, mood: 'drift', bpm: 60, bars: 4, root: 98.00, prog: [0, 5, 3, 8] },
+  { id: 1, name: 'Slow Tide', mood: 'drift', bpm: 68, bars: 4, root: 110.00, prog: [0, 8, 3, 10] },
+  { id: 2, name: 'Amber Drift', mood: 'drift', bpm: 60, bars: 4, root: 98.00, prog: [0, 5, 3, 8] },
   // Pulse — mid-tempo focus. The clean-run hum.
-  { id: 3, mood: 'pulse', bpm: 100, bars: 4, root: 110.00, prog: [0, 5, 8, 3] },
-  { id: 4, mood: 'pulse', bpm: 112, bars: 4, root: 123.47, prog: [0, 3, 8, 5] },
+  { id: 3, name: 'Clean Run', mood: 'pulse', bpm: 100, bars: 4, root: 110.00, prog: [0, 5, 8, 3] },
+  { id: 4, name: 'Steady Signal', mood: 'pulse', bpm: 112, bars: 4, root: 123.47, prog: [0, 3, 8, 5] },
   // Drive — fast and insistent. Tight corridors, combo chains.
-  { id: 5, mood: 'drive', bpm: 128, bars: 4, root: 82.41, prog: [0, 8, 3, 10] },
-  { id: 6, mood: 'drive', bpm: 140, bars: 4, root: 92.50, prog: [0, 10, 8, 5] },
+  { id: 5, name: 'Tight Corridors', mood: 'drive', bpm: 128, bars: 4, root: 82.41, prog: [0, 8, 3, 10] },
+  { id: 6, name: 'Combo Chain', mood: 'drive', bpm: 140, bars: 4, root: 92.50, prog: [0, 10, 8, 5] },
   // Void — dark and sparse. The Blank, the edge, nowhere to go.
-  { id: 7, mood: 'void', bpm: 84, bars: 4, root: 73.42, prog: [0, 1, 0, 3] },
-  { id: 8, mood: 'void', bpm: 96, bars: 4, root: 65.41, prog: [0, 0, 5, 3] },
+  { id: 7, name: 'The Blank', mood: 'void', bpm: 84, bars: 4, root: 73.42, prog: [0, 1, 0, 3] },
+  { id: 8, name: 'Nowhere To Go', mood: 'void', bpm: 96, bars: 4, root: 65.41, prog: [0, 0, 5, 3] },
   // Crystal — shimmering bells. The classic arena, light on its feet.
-  { id: 9, mood: 'crystal', bpm: 104, bars: 4, root: 130.81, prog: [0, 5, 9, 7] },
-  { id: 10, mood: 'crystal', bpm: 120, bars: 4, root: 146.83, prog: [0, 7, 9, 5] },
+  { id: 9, name: 'Light On Its Feet', mood: 'crystal', bpm: 104, bars: 4, root: 130.81, prog: [0, 5, 9, 7] },
+  { id: 10, name: 'Classic Arena', mood: 'crystal', bpm: 120, bars: 4, root: 146.83, prog: [0, 7, 9, 5] },
   // Neon — retro arcade. Cabinet glow, high-score chase.
-  { id: 11, mood: 'neon', bpm: 118, bars: 4, root: 110.00, prog: [0, 7, 9, 5] },
-  { id: 12, mood: 'neon', bpm: 132, bars: 4, root: 123.47, prog: [0, 5, 7, 3] },
+  { id: 11, name: 'Cabinet Glow', mood: 'neon', bpm: 118, bars: 4, root: 110.00, prog: [0, 7, 9, 5] },
+  { id: 12, name: 'High-Score Chase', mood: 'neon', bpm: 132, bars: 4, root: 123.47, prog: [0, 5, 7, 3] },
 ]);
 
 /** Deterministic per-(track, bar, step) pseudo-random in [0, 1). */

@@ -19,7 +19,7 @@ import { createLoop } from './loop.js';
 import { Scene } from './view/scene.js';
 import { TravelFrame } from './gl/frame.js';
 import { Synth } from './audio/synth.js';
-import { MusicEngine } from './audio/music.js';
+import { MusicEngine, TRACKS } from './audio/music.js';
 import { Hud } from './ui/hud.js';
 import { Overlays, DEATH_TEXT } from './ui/overlays.js';
 import { attachControls, attachTouchButtons } from './ui/controls.js';
@@ -444,6 +444,21 @@ function boot() {
   const elSetGhost = doc.getElementById('set-ghost');
   const elSetFloorGrid = doc.getElementById('set-floorgrid');
   const elSetMusic = doc.getElementById('set-music');
+  // Populate the MUSIC dropdown from TRACKS — single source of truth:
+  // music.js owns ids + full names; the HTML keeps only the OFF option.
+  if (elSetMusic) {
+    elSetMusic.textContent = '';
+    const offOpt = doc.createElement('option');
+    offOpt.value = '0';
+    offOpt.textContent = 'OFF';
+    elSetMusic.appendChild(offOpt);
+    for (const t of TRACKS) {
+      const opt = doc.createElement('option');
+      opt.value = String(t.id);
+      opt.textContent = `${t.id} · ${t.name.toUpperCase()}`;
+      elSetMusic.appendChild(opt);
+    }
+  }
   const elSetMusicPrev = doc.getElementById('set-music-prev');
   const elSetMusicNext = doc.getElementById('set-music-next');
 
