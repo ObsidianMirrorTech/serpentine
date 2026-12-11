@@ -650,6 +650,17 @@ SETTINGS SUBMENU (planned, not yet built):
       the shared-source normal fix (59b069c) already makes them render
       identically — no encyclopedia.js change needed.
 
+## Developer mode — 5-tap unlock in Settings [DONE — 2026-12-11]
+
+Android build-number style: 5 quick taps/clicks/presses (≤1.5 s apart) on the
+SETTINGS title in the Settings overlay toggles `progress.dev`. While on, every
+level shows fully (name + playable, no "???" masking) in the realm-paged level
+select and an amber **DEV** badge appears in the HUD telemetry strip. The flag
+lives inside `serpentine.progress` (additive field, VERSION stays 2 — old saves
+load with `dev:false`), so RESTART PROGRESS clears it for free. Keyboard: the
+title is focusable; Enter/Space count as taps. Reserved as the home for future
+dev-only features. 2 new progress tests (157/157 green, check green).
+
 
 ## Open questions
 (none — all resolved; caps deferred by design)

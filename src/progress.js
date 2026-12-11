@@ -3,7 +3,8 @@
  *
  * localStorage schema (`serpentine.progress`):
  *   { version, unlocked: string[], bests: {levelId: score},
- *     credits: number, upgrades: string[], inventory: {itemId: count} }
+ *     credits: number, upgrades: string[], inventory: {itemId: count},
+ *     dev: boolean }
  *
  * Rules (LOCKED in TODO.md):
  *  - Per-level score banks ONLY on completion; dying discards the run.
@@ -32,6 +33,7 @@ export function defaultProgress() {
     credits: 0,
     upgrades: [],
     inventory: {},
+    dev: false,
   };
 }
 
@@ -66,6 +68,7 @@ export function loadProgress(storage) {
       credits: Number.isFinite(p.credits) ? p.credits : 0,
       upgrades: Array.isArray(p.upgrades) ? p.upgrades : [],
       inventory: (p.inventory && typeof p.inventory === 'object') ? { ...p.inventory } : {},
+      dev: p.dev === true,
     };
   } catch {
     return defaultProgress();

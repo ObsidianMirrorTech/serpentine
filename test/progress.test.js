@@ -166,3 +166,31 @@ test('saveProgress returns false when storage throws (session-only fallback)', (
   const broken = { setItem() { throw new Error('quota'); } };
   assert.equal(saveProgress(defaultProgress(), broken), false);
 });
+
+test('dev flag: defaults false, survives save/load, reset clears it', () => {
+  // Defaults carry the flag off.
+  assert.equal(defaultProgress().dev, false);
+  // Round-trip: dev:true persists through save → load.
+  const s = fakeStorage();
+  const p = defaultProgress();
+  p.dev = true;
+  saveProgress(p, s);
+  assert.equal(loadProgress(s).dev, true);
+  // RESTART PROGRESS (resetProgress writes defaults) clears the flag.
+  const p2 = loadProgress(s);
+  p2.dev = true;
+  saveProgress(p2, s);
+  const p3 = resetProgress(s);
+  assert.equal(p3.dev, false);
+  assert.equal(loadProgress(s).dev, false);
+});
+
+test('dev flag: v2 saves without the field load with dev:false (no migration needed)', () => {
+  const legacy = { version: 2, unlocked: ['tut1'], bests: {}, credits: 0, upgrades: [], inventory: {} };
+  const s = fakeStorage({ 'serpentine.progress': JSON.stringify(legacy) });
+  const p = loadProgress(s);
+  assert.equal(p.dev, false);
+  // Non-boolean junk is coerced off, never trusted.
+  const s2 = fakeStorage({ 'serpentine.progress': JSON.stringify({ ...legacy, dev: 'yes' }) });
+  assert.equal(loadProgress(s2).dev, false);
+});

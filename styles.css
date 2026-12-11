@@ -78,6 +78,22 @@ html, body {
   background: rgba(10, 14, 28, 0.6);
 }
 
+/* Dev-mode HUD badge (Settings → 5 taps on the title). Amber to stand out
+   from the teal accent badges; hidden unless progress.dev is on. */
+.dev-badge {
+  color: #ffc46e;
+  border-color: rgba(255, 196, 110, 0.45);
+  text-shadow: 0 0 10px rgba(255, 196, 110, 0.4);
+  align-self: center;
+}
+
+#settings-title {
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+}
+
 #hud-combo {
   position: fixed;
   top: 3.2rem;

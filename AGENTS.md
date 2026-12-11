@@ -98,7 +98,9 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
 
 - Diagnostics hook: `globalThis.__serpentine` in the browser (phase, state, scene,
   inputLog, levelId, progress, replay(), level()). Dev-only URL flag `?level=N`
-  bypasses the unlock chain.
+  bypasses the unlock chain. In-game dev mode: 5 quick taps on the SETTINGS
+  title toggles `progress.dev` (unlocks every level in the menu + HUD DEV
+  badge); RESTART PROGRESS clears it.
 - Settings persistence keys: `serpentine.invertV`, `serpentine.slowMode`,
   `serpentine.ghostMode`, `serpentine.floorGrid`, `serpentine.musicTrack`,
   plus `serpentine.progress` (progress store).

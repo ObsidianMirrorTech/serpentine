@@ -313,6 +313,20 @@ function boot() {
   }
 
   /**
+   * Level availability: dev mode (Settings → 5 taps on the title) unlocks
+   * every level in the menu. RESTART PROGRESS clears the flag via defaults.
+   */
+  function devUnlocked(id) {
+    return progress.dev === true || isUnlocked(progress, id);
+  }
+
+  /** Sync the HUD DEV badge with the dev flag. */
+  function syncDevBadge() {
+    const el = doc.getElementById('hud-dev');
+    if (el) el.hidden = progress.dev !== true;
+  }
+
+  /**
    * Render the current realm page of the level select — encyclopedia-style
    * pagination: one realm per page, ‹ › arrows + page counter. A realm shows
    * "??? — LOCKED" only when NONE of its levels is unlocked; lock state is
@@ -326,7 +340,7 @@ function boot() {
     levelsPage = page;
     const realm = REALMS[page];
     const realmLevels = realm.levels.map((id) => levelById(id)).filter(Boolean);
-    const anyUnlocked = realmLevels.some((l) => isUnlocked(progress, l.id));
+    const anyUnlocked = realmLevels.some((l) => devUnlocked(l.id));
     const elOverlay = doc.getElementById('overlay-levels');
     if (elOverlay) elOverlay.dataset.realm = realm.id;
     const elName = doc.getElementById('levels-realm-name');
@@ -339,7 +353,7 @@ function boot() {
     if (elNext) elNext.disabled = page === REALMS.length - 1;
     elLevels.textContent = '';
     for (const lvl of realmLevels) {
-      const unlocked = isUnlocked(progress, lvl.id);
+      const unlocked = devUnlocked(lvl.id);
       const btn = doc.createElement('button');
       btn.type = 'button';
       btn.className = 'toggle level-btn';
@@ -703,7 +717,7 @@ function boot() {
   // Build stamp: proves at a glance which build the browser is running
   // (stale-cache debugging aid).
   const elBuildStamp = doc.getElementById('build-stamp');
-  if (elBuildStamp) elBuildStamp.textContent = 'BUILD 2026.12.10 · realm-pages';
+  if (elBuildStamp) elBuildStamp.textContent = 'BUILD 2026.12.11 · dev-mode';
   const elLevelsBack = doc.getElementById('levels-back');
   if (elLevelsBack) elLevelsBack.addEventListener('click', () => {
     overlays.show('title');
@@ -750,6 +764,38 @@ function boot() {
     synth.click();
   });
 
+  // Developer mode: 5 quick taps/clicks/presses on the SETTINGS title
+  // (Android build-number style) toggles progress.dev, which unlocks every
+  // level in the menu and shows the HUD DEV badge. RESTART PROGRESS clears
+  // it for free (resetProgress writes defaults). Reserves room for future
+  // dev-only features.
+  const elSettingsTitle = doc.getElementById('settings-title');
+  let devTaps = 0;
+  let devTapTimer = 0;
+  function devTap() {
+    const now = performance.now();
+    devTaps = now - devTapTimer < 1500 ? devTaps + 1 : 1;
+    devTapTimer = now;
+    if (devTaps < 5) return;
+    devTaps = 0;
+    progress.dev = progress.dev !== true;
+    saveProgress(progress);
+    if (elSettingsTitle) {
+      elSettingsTitle.textContent = progress.dev ? 'DEV MODE ON' : 'DEV MODE OFF';
+      setTimeout(() => { elSettingsTitle.textContent = 'SETTINGS'; }, 1000);
+    }
+    syncDevBadge();
+    renderLevelsPage();
+    synth.click();
+  }
+  if (elSettingsTitle) {
+    elSettingsTitle.addEventListener('click', devTap);
+    elSettingsTitle.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); devTap(); }
+    });
+    syncDevBadge();
+  }
+
   // Game-over card buttons (retry / menu).
   const elBtnRetry = doc.getElementById('btn-retry');
   const elBtnOverMenu = doc.getElementById('btn-over-menu');
@@ -775,6 +821,7 @@ function boot() {
     resetArmed = false;
     elBtnReset.textContent = 'RESTART PROGRESS';
     progress = resetProgress();
+    syncDevBadge();
     hud.setBest(0);
     levelDef = LEVELS[0];
     refreshMenu();
