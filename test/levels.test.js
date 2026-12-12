@@ -18,6 +18,7 @@ test('LEVELS registry is ordered and lookup works', () => {
   assert.equal(LEVELS.length, 7);
   assert.equal(LEVELS[0].id, 'tut1');
   assert.equal(LEVELS[6].id, 'void1');
+  assert.deepEqual(LEVELS.map((l) => l.id), ['tut1', 'tut2', 'tut3', 'tut4', 'tut5', 'tut6', 'void1']);
   assert.equal(levelById('level1'), null); // crystal realm backed out
   assert.equal(levelById('level2'), null);
   assert.equal(levelById('tut4'), TUT4);
