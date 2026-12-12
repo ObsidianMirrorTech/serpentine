@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, setSnakeDiv, hashState } from '../src/sim/world.js';
 import { runReplay, createRecorder } from '../src/sim/replay.js';
+import { makeZone } from '../src/sim/zones.js';
 
 test('setSnakeDiv validates and applies', () => {
   const s = createWorld({ seed: 42 });
@@ -65,7 +66,7 @@ test('div=3: accumulator pattern 1,2,0 with matching render hints', () => {
 
 test('slowdown is snake-local: crystal spawn schedule ignores the divisor', () => {
   const crystalTicks = (div) => {
-    const s = createWorld({ seed: 21, mode: 'wrapped' });
+    const s = createWorld({ seed: 21, mode: 'wrapped', zones: [makeZone({ name: 'cry', kind: 'crystal', x0: 0, y0: 0, z0: 0, x1: 29, y1: 19, z1: 29, inset: 1, concurrent: 3, stock: Infinity })] });
     setSnakeDiv(s, div);
     const out = [];
     // CRYSTAL_BASE_EVERY is 150 ticks at level 1, so run past two spawn windows.

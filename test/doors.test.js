@@ -9,6 +9,7 @@ import { createWorld, step, applyIntent, hashState, useItem } from '../src/sim/w
 import { runReplay } from '../src/sim/replay.js';
 import { idxOf } from '../src/sim/arena.js';
 import { DIRS, keyX, keyY, keyZ } from '../src/sim/constants.js';
+import { makeZone } from '../src/sim/zones.js';
 
 // Default LEVEL1 arena: 30 x 20 x 30, snake spawns head (19,10,15) facing +x.
 const A = { x: 30, y: 20, z: 30 };
@@ -95,7 +96,7 @@ test('no pickups or crystals ever spawn inside closed doors', () => {
   const plane = [];
   for (let y = 0; y < 20; y++) for (let z = 0; z < 30; z++) plane.push(idxOf(A, 25, y, z));
   const doorSet = new Set(plane);
-  const s = createWorld({ seed: 5, mode: 'sandbox', doors: [{ id: 'd1', cells: Int32Array.from(plane) }] });
+  const s = createWorld({ seed: 5, mode: 'sandbox', doors: [{ id: 'd1', cells: Int32Array.from(plane) }], zones: [makeZone({ name: 'cry', kind: 'crystal', x0: 0, y0: 0, z0: 0, x1: 29, y1: 19, z1: 29, inset: 1, concurrent: 3, stock: Infinity })] });
   let turns = 0;
   for (let i = 0; i < 170; i++) {
     // Circle away from the door plane so the snake keeps moving and eating.

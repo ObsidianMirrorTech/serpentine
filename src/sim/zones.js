@@ -1,23 +1,33 @@
 /**
  * Spawn zones: named axis-aligned boxes carrying the per-object spawn rules —
- * which KIND spawns here (fruit by default), where (bounds + inset), how many
- * at once (concurrent cap), how many in total (finite stock), and how often
- * relative to sibling zones (weight). Pure descriptors + predicates — no DOM,
- * no WebGL.
+ * which KIND spawns here (REQUIRED — there is no default kind), where (bounds +
+ * inset), how many at once (concurrent cap), how many in total (finite stock),
+ * and how often relative to sibling zones (weight). Pure descriptors +
+ * predicates — no DOM, no WebGL.
  *
- * This is the ONLY spawn mechanism: there is no global pickup lottery. A kind
- * appears in a level only if that level declares a zone for it, so a tutorial
- * that declares fruit-only zones can never contaminate with power-ups.
+ * This is the ONLY spawn mechanism: there is no global pickup lottery and no
+ * default-on spawning. A kind appears in a level only if that level declares a
+ * zone for it, so a tutorial that declares fruit-only zones can never
+ * contaminate with power-ups, and a level with no crystal zone never spawns a
+ * crystal. `kind` may be any auto-spawnable pickup OR 'crystal' (crystal zones
+ * drive the hazard spawner instead of the pickup spawner).
  * @module sim/zones
  */
 
-import { LEVEL1, idxX, idxY, idxZ } from './arena.js';
-import { TUNING, PICKUP_KINDS } from './constants.js';
+import { idxX, idxY, idxZ } from './arena.js';
+import { PICKUP_KINDS } from './constants.js';
+
+/**
+ * Valid zone kinds: every auto-spawnable pickup PLUS 'crystal'. Crystal zones
+ * are handled by the hazard spawner (world.addCrystal), never the pickup
+ * spawner, so 'crystal' is deliberately NOT in PICKUP_KINDS.
+ */
+const ZONE_KINDS = Object.freeze([...PICKUP_KINDS, 'crystal']);
 
 /**
  * @typedef {Object} Zone
  * @property {string} name unique zone name
- * @property {string} kind pickup kind this zone spawns (must be auto-spawnable)
+ * @property {string} kind spawn kind this zone drives (REQUIRED; a pickup kind or 'crystal')
  * @property {number} x0 inclusive min corner
  * @property {number} y0 inclusive min corner
  * @property {number} z0 inclusive min corner
@@ -34,7 +44,7 @@ import { TUNING, PICKUP_KINDS } from './constants.js';
  * Build a validated, frozen zone descriptor.
  * @param {Object} opts
  * @param {string} opts.name
- * @param {string} [opts.kind='fruit'] pickup kind this zone spawns
+ * @param {string} opts.kind spawn kind (REQUIRED — no default; a pickup kind or 'crystal')
  * @param {number} opts.x0 @param {number} opts.y0 @param {number} opts.z0
  * @param {number} opts.x1 @param {number} opts.y1 @param {number} opts.z1
  * @param {number} [opts.inset=0]
@@ -45,7 +55,7 @@ import { TUNING, PICKUP_KINDS } from './constants.js';
  */
 export function makeZone(opts) {
   const { name, x0, y0, z0, x1, y1, z1 } = opts;
-  const kind = opts.kind ?? 'fruit';
+  const kind = opts.kind;
   const inset = opts.inset ?? 0;
   const concurrent = opts.concurrent ?? 1;
   const stock = opts.stock ?? Infinity;
@@ -53,8 +63,11 @@ export function makeZone(opts) {
   if (typeof name !== 'string' || name.length === 0) {
     throw new Error('zone: name must be a non-empty string');
   }
-  if (!PICKUP_KINDS.includes(kind)) {
-    throw new Error(`zone ${name}: kind must be an auto-spawnable pickup (${PICKUP_KINDS.join('/')})`);
+  // kind is REQUIRED — there is no default. A zone must explicitly declare what
+  // it spawns (positive opt-in), so a forgotten kind fails loudly instead of
+  // silently becoming a fruit spawner.
+  if (typeof kind !== 'string' || !ZONE_KINDS.includes(kind)) {
+    throw new Error(`zone ${name}: kind is required and must be one of (${ZONE_KINDS.join('/')})`);
   }
   for (const [k, v] of Object.entries({ x0, y0, z0, x1, y1, z1 })) {
     if (!Number.isInteger(v) || v < 0) {
@@ -138,25 +151,55 @@ export function kindCountIn(state, zone) {
   }
   return n;
 }
+/**
+ * Count crystals currently on the map inside the zone. Crystal zones count
+ * hazards (not pickups) toward their concurrent cap.
+ * @param {import('./world.js').WorldState} state
+ * @param {Zone} zone
+ * @returns {number}
+ */
+export function crystalCountIn(state, zone) {
+  let n = 0;
+  for (const idx of state.crystals) {
+    if (zoneContains(zone, idxX(state.arena, idx), idxY(state.arena, idx), idxZ(state.arena, idx))) n++;
+  }
+  return n;
+}
 
 /**
- * A zone accepts a new pickup of its kind while it has stock left and is
- * below the concurrent cap.
+ * A zone accepts a new spawn while it has stock left and is below the
+ * concurrent cap. Crystal zones count crystals on the map (crystalCountIn);
+ * pickup zones count pickups of their kind (kindCountIn).
  * @param {import('./world.js').WorldState} state
  * @param {Zone} zone
  * @returns {boolean}
  */
 export function zoneEligible(state, zone) {
-  return state.zoneStock[zone.name] > 0 && kindCountIn(state, zone) < zone.concurrent;
+  if (!(state.zoneStock[zone.name] > 0)) return false;
+  const count = zone.kind === 'crystal' ? crystalCountIn(state, zone) : kindCountIn(state, zone);
+  return count < zone.concurrent;
 }
 
 /**
- * All zones currently eligible to spawn their kind.
+ * All PICKUP zones currently eligible to spawn their kind. Crystal zones are
+ * excluded — they drive the hazard spawner (world.addCrystal), never the
+ * pickup spawner, so a crystal zone can never leak a pickup into the world.
  * @param {import('./world.js').WorldState} state
  * @returns {Zone[]}
  */
 export function eligibleZones(state) {
-  return state.zones.filter((z) => zoneEligible(state, z));
+  return state.zones.filter((z) => z.kind !== 'crystal' && zoneEligible(state, z));
+}
+
+/**
+ * All crystal zones currently eligible to spawn a crystal (stock left and
+ * below the concurrent cap). Empty when the level declares no crystal zone —
+ * the positive opt-in gate for crystal spawning.
+ * @param {import('./world.js').WorldState} state
+ * @returns {Zone[]}
+ */
+export function eligibleCrystalZones(state) {
+  return state.zones.filter((z) => z.kind === 'crystal' && zoneEligible(state, z));
 }
 
 /**
@@ -174,21 +217,3 @@ export function zoneAtKind(zones, kind, x, y, z) {
   }
   return null;
 }
-
-/**
- * Level 1 layout: one fruit zone covering the whole arena, inset 1 so fruit
- * never hugs walls or corners, unlimited stock, concurrent cap = MAX_PICKUPS.
- * Preserves the classic "three items at a time" feel. Fruit-only by design —
- * this is the default world, so it never leaks power-ups.
- */
-export const LEVEL1_ZONES = Object.freeze([
-  makeZone({
-    name: 'arena',
-    kind: 'fruit',
-    x0: 0, y0: 0, z0: 0,
-    x1: LEVEL1.x - 1, y1: LEVEL1.y - 1, z1: LEVEL1.z - 1,
-    inset: 1,
-    concurrent: TUNING.MAX_PICKUPS,
-    stock: Infinity,
-  }),
-]);

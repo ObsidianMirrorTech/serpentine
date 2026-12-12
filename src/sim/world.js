@@ -12,8 +12,8 @@ import {
 import { LEVEL1, idxOf, idxX, idxY, idxZ } from './arena.js';
 import { buildPanels, validateHazard } from './walls.js';
 import { hashState } from './rng.js';
-import { isFree, findSafeCell, spawnIsSafe } from './bfs.js';
-import { LEVEL1_ZONES, eligibleZones, zoneAt, zoneAtKind, spawnBounds } from './zones.js';
+import { isFree, spawnIsSafe } from './bfs.js';
+import { eligibleZones, eligibleCrystalZones, zoneAt, zoneAtKind, spawnBounds } from './zones.js';
 
 export { hashState };
 export { flood } from './bfs.js';
@@ -27,11 +27,12 @@ export { flood } from './bfs.js';
  * @property {number} [seed=1]
  * @property {Mode} [mode='normal']
  * @property {number} [length]
- * @property {import('./zones.js').Zone[]} [zones=LEVEL1_ZONES] spawn zones with per-zone food economy
+ * @property {import('./zones.js').Zone[]} [zones=[]] spawn zones with per-zone food economy (default: none — a bare world spawns nothing)
  * @property {Array<{id:string, cells:Int32Array}>} [doors] interior door cells (solid until the matching key is eaten)
  * @property {Array<{cells:Int32Array, axis?:'x'|'y'|'z', hazard?:'safe'|'stop'|'kill', lethal?:boolean, zones?:Array<{box:{x0:number,y0:number,z0:number,x1:number,y1:number,z1:number}, hazard?:'safe'|'stop'|'kill', lethal?:boolean}>}>} [walls] interior wall cells, grouped into 2D panels. `axis` declares the panel plane (optional — auto-detected when absent). Per-cell outcome resolves safe/stop/kill: per-block zone (`hazard`, or legacy `lethal`) > per-group (`hazard`, or legacy `lethal`) > per-level `hazardPolicy` > default 'kill'. `safe` cells are pass-through (not solid); `stop` cells bump+pin; `kill` cells are lethal (shield absorbs one).
  * @property {{walls?:'kill'|'stop'|'safe'}} [hazardPolicy] per-level default wall outcome for UNLABELED groups (default 'kill')
- * @property {{starvation?:boolean, selfCollision?:boolean}} [rules] optional death rules (default both on). Starvation off keeps the hunger clock running but disables tail shedding; selfCollision off lets the body be passed through.
+ * @property {number} [maxPickups=3] global pickup safety cap (per-level override; per-zone concurrent is the real ceiling)
+ * @property {{starvation?:boolean, selfCollision?:boolean}} [rules] death rules. starvation defaults OFF (opt-in; hunger clock still runs, tail shedding disabled unless enabled). selfCollision defaults ON (opt-out; the snake dies on its own body unless disabled).
  * @property {Array<{keyId:string, x:number, y:number, z:number}>} [keys] explicit key placements
  * @property {Array<{itemId:string, x:number, y:number, z:number}>} [items] explicit consumable placements
  * @property {Array<{x:number, y:number, z:number}>} [shards] explicit Exit Shard placements (goal objects)
@@ -95,7 +96,10 @@ export function createWorld(options = {}) {
   const mode = options.mode ?? 'normal';
   const length = options.length ?? TUNING.START_LENGTH;
   const arena = options.arena ?? LEVEL1;
-  const zones = options.zones ?? LEVEL1_ZONES;
+  const zones = options.zones ?? [];
+  // Global pickup safety cap (per-level override). Per-zone `concurrent` is the
+  // real ceiling; this is a backstop so no world can exceed a sane map total.
+  const maxPickups = options.maxPickups ?? TUNING.MAX_PICKUPS;
   const doors = options.doors ?? [];
   const walls = options.walls ?? [];
   const keys = options.keys ?? [];
@@ -157,7 +161,11 @@ export function createWorld(options = {}) {
   }
   // Optional death rules (frozen per world — replay-safe by construction).
   const rules = {
-    starvation: options.rules?.starvation !== false,
+    // Starvation is OFF by default (positive opt-in): the hunger clock always
+    // runs, but tail shedding only happens when a level explicitly enables it.
+    starvation: options.rules?.starvation === true,
+    // Self-collision is ON by default: the snake dies on its own body unless a
+    // level explicitly disables it.
     selfCollision: options.rules?.selfCollision !== false,
   };
 
@@ -167,6 +175,7 @@ export function createWorld(options = {}) {
     mode,
     arena,
     zones,
+    maxPickups,
     body: [],
     occ: new Int32Array(arena.count),
     crystalMap: new Uint8Array(arena.count),
@@ -200,9 +209,10 @@ export function createWorld(options = {}) {
     slowTicks: 0,
     prismTicks: 0,
     starveTicks: 0,
-    // Crystal auto-spawn cadence. Tutorial/validation levels set
-    // crystalSpawn:false for clean, curated geometry (Infinity = never).
-    nextCrystalTick: options.crystalSpawn === false ? Infinity : TUNING.CRYSTAL_BASE_EVERY,
+    // Crystal cadence is a GLOBAL timing modifier; placement is zone-driven.
+    // No crystal zone declared -> Infinity -> zero crystals, ever (positive
+    // opt-in). The cadence only fires for levels that declare a crystal zone.
+    nextCrystalTick: zones.some((z) => z.kind === 'crystal') ? TUNING.CRYSTAL_BASE_EVERY : Infinity,
     dead: false,
     snakeDiv: 1,
     snakeAcc: 0,
@@ -253,7 +263,7 @@ export function createWorld(options = {}) {
   for (const d of doors) state.openDoors[d.id] = false;
 
   // Initial pickups.
-  for (let i = 0; i < TUNING.MAX_PICKUPS; i++) spawnPickup(state, nextRand);
+  for (let i = 0; i < state.maxPickups; i++) spawnPickup(state, nextRand);
 
   // Explicit level placements (keys, items) go on top: they override any
   // fruit that happened to land on the same cell during the initial spawn.
@@ -271,7 +281,8 @@ export function createWorld(options = {}) {
     state.pickups.set(idx, { kind: 'shard', idx });
   }
   // Explicit crystal placements (tutorial levels): deterministic hazard
-  // geometry. Auto-spawn still runs unless the level suppresses it.
+  // geometry. Auto-spawn is zone-driven — it only runs if the level declares a
+  // crystal zone (see addCrystal), so curated levels stay curated.
   for (const c of options.crystals ?? []) {
     const idx = idxOf(arena, c.x, c.y, c.z);
     if (state.crystalMap[idx] === 0) {
@@ -379,7 +390,7 @@ export function setSnakeDiv(state, div) {
  * @returns {number} the cell index the pickup landed on, or -1
  */
 function spawnPickup(state, rand) {
-  if (state.pickups.size >= TUNING.MAX_PICKUPS) return -1;
+  if (state.pickups.size >= state.maxPickups) return -1;
   const eligible = eligibleZones(state);
   if (eligible.length === 0) return -1;
   // Weighted pick among eligible zones (per-zone declared weight).
@@ -481,20 +492,31 @@ function findZoneCell(state, zone, rand, attempts = 64) {
 
 function addCrystal(state, rand) {
   if (state.crystals.size >= TUNING.MAX_CRYSTALS) return -1;
-  // Crystals must not materialize inside closed doors: they would linger as
-  // hazards when the door opens and read as glitches inside the block. With
-  // no doors present the first attempt always passes, so behavior is
-  // unchanged for doorless worlds (replay determinism preserved).
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const idx = findSafeCell(state, rand, 48);
-    if (idx < 0) return -1;
-    if (!solidAt(state, idx)) {
-      state.crystals.add(idx);
-      state.crystalMap[idx] = 1;
-      return idx;
-    }
+  // Crystal spawning is zone-driven and positive-only: a crystal appears only
+  // if the level declares an eligible crystal zone. No crystal zone -> no
+  // crystal, ever. The global cadence (caller) is a timing modifier; the zones
+  // decide WHERE and WHETHER a crystal spawns.
+  const eligible = eligibleCrystalZones(state);
+  if (eligible.length === 0) return -1;
+  // Weighted pick among eligible crystal zones (same pattern as spawnPickup).
+  let total = 0;
+  for (const z of eligible) total += z.weight;
+  let roll = rand() * total;
+  let zone = eligible[eligible.length - 1];
+  for (const z of eligible) {
+    roll -= z.weight;
+    if (roll < 0) { zone = z; break; }
   }
-  return -1;
+  const idx = findZoneCell(state, zone, rand);
+  if (idx < 0) return -1;
+  // Never place a crystal on an existing crystal or pickup.
+  if (state.crystalMap[idx] !== 0 || state.pickups.has(idx)) return -1;
+  // Charge the zone's production budget (stock = total crystals it may spawn).
+  const left = state.zoneStock[zone.name];
+  if (Number.isFinite(left) && left > 0) state.zoneStock[zone.name] = left - 1;
+  state.crystals.add(idx);
+  state.crystalMap[idx] = 1;
+  return idx;
 }
 
 /** Step coordinates for the current heading, applying torus wrap if wrapped. */

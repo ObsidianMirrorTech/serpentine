@@ -56,6 +56,9 @@ export function hashState(state) {
   parts.push('r' + state.starveTicks);
   parts.push('rng' + state.rngState);
   parts.push('b' + state.body.join('.'));
+  // turnBuffer holds queued ABSOLUTE headings consumed by future snake actions,
+  // so it changes future ticks and must be hashed (golden rule 2).
+  parts.push('T' + state.turnBuffer.join('.'));
   const pk = [];
   for (const [idx, p] of state.pickups) pk.push(idx + ':' + p.kind);
   pk.sort();

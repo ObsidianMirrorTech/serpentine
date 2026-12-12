@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, hashState } from '../src/sim/world.js';
-import { makeZone, LEVEL1_ZONES, zoneContains, spawnBounds, eligibleZones } from '../src/sim/zones.js';
+import { makeZone, zoneContains, spawnBounds, eligibleZones } from '../src/sim/zones.js';
 import { idxOf, idxX, idxY, idxZ } from '../src/sim/arena.js';
 import { isFree } from '../src/sim/bfs.js';
 import { DIRS, keyX, keyY, keyZ } from '../src/sim/constants.js';
@@ -26,14 +26,14 @@ const fruitCount = (s) => [...s.pickups.values()].filter((p) => p.kind === 'frui
 
 const FULL = { x0: 0, y0: 0, z0: 0, x1: 29, y1: 19, z1: 29 };
 
-test('createWorld defaults to LEVEL1_ZONES with unlimited stock', () => {
+test('createWorld defaults to no zones — a bare world spawns nothing', () => {
   const s = createWorld({ seed: 1 });
-  assert.equal(s.zones, LEVEL1_ZONES);
-  assert.equal(s.zoneStock.arena, Infinity);
+  assert.deepEqual(s.zones, []);
+  assert.equal(s.zoneStock.arena, undefined);
 });
 
 test('fruit stock depletes: no fruit respawns once a zone is exhausted', () => {
-  const zone = makeZone({ ...FULL, name: 'a', inset: 0, concurrent: 3, stock: 2 });
+  const zone = makeZone({ ...FULL, name: 'a', kind: 'fruit', inset: 0, concurrent: 3, stock: 2 });
   const s = createWorld({ seed: 7, mode: 'wrapped', zones: [zone] });
   assert.equal(s.zoneStock.a, 2);
   s.pickups.clear();
@@ -50,7 +50,7 @@ test('fruit stock depletes: no fruit respawns once a zone is exhausted', () => {
 });
 
 test('concurrent cap: at most `concurrent` fruit per zone', () => {
-  const zone = makeZone({ ...FULL, name: 'a', inset: 0, concurrent: 1, stock: Infinity });
+  const zone = makeZone({ ...FULL, name: 'a', kind: 'fruit', inset: 0, concurrent: 1, stock: Infinity });
   const s = createWorld({ seed: 11, mode: 'wrapped', zones: [zone] });
   s.pickups.clear();
   for (let i = 0; i < 5; i++) {
@@ -62,7 +62,7 @@ test('concurrent cap: at most `concurrent` fruit per zone', () => {
 });
 
 test('fruit spawns respect zone inset bounds and never land on the snake', () => {
-  const s = createWorld({ seed: 3, mode: 'wrapped' }); // LEVEL1_ZONES: inset 1
+  const s = createWorld({ seed: 3, mode: 'wrapped', zones: [makeZone({ ...FULL, name: 'a', kind: 'fruit', inset: 1, concurrent: 3, stock: Infinity })] });
   for (let i = 0; i < 8; i++) {
     placeAhead(s);
     step(s);
@@ -79,7 +79,7 @@ test('fruit spawns respect zone inset bounds and never land on the snake', () =>
 
 test('power-ups spawn only from declared zones — no global lottery', () => {
   // A fruit-only world can NEVER produce a power-up, no matter how long it runs.
-  const s = createWorld({ seed: 5, mode: 'wrapped', zones: LEVEL1_ZONES });
+  const s = createWorld({ seed: 5, mode: 'wrapped', zones: [makeZone({ ...FULL, name: 'arena', kind: 'fruit', inset: 1, concurrent: 3, stock: Infinity })] });
   for (let i = 0; i < 30; i++) {
     placeAhead(s); step(s);
     for (const p of s.pickups.values()) {
@@ -131,16 +131,16 @@ test('weighted zone selection favours high-weight zones', () => {
 
 test('makeZone validates kind and weight', () => {
   const base = { ...FULL, name: 'z' };
-  assert.equal(makeZone(base).kind, 'fruit', 'kind defaults to fruit');
-  assert.equal(makeZone(base).weight, 1, 'weight defaults to 1');
-  assert.throws(() => makeZone({ ...base, kind: 'shard' }), /auto-spawnable/, 'shard is not auto-spawnable');
-  assert.throws(() => makeZone({ ...base, kind: 'nope' }), /auto-spawnable/);
-  assert.throws(() => makeZone({ ...base, weight: 0 }), /weight must be >= 1/);
+  assert.throws(() => makeZone(base), /kind/, 'kind is required (no implicit default)');
+  assert.equal(makeZone({ ...base, kind: 'fruit' }).weight, 1, 'weight defaults to 1');
+  assert.throws(() => makeZone({ ...base, kind: 'shard' }), /must be one of/, 'shard is not a valid zone kind');
+  assert.throws(() => makeZone({ ...base, kind: 'nope' }), /must be one of/);
+  assert.throws(() => makeZone({ ...base, kind: 'fruit', weight: 0 }), /weight must be >= 1/);
 });
 
 test('zone economy is deterministic per seed', () => {
   const run = () => {
-    const s = createWorld({ seed: 42, mode: 'wrapped', zones: LEVEL1_ZONES });
+    const s = createWorld({ seed: 42, mode: 'wrapped', zones: [makeZone({ ...FULL, name: 'arena', kind: 'fruit', inset: 1, concurrent: 3, stock: Infinity })] });
     const hs = [];
     for (let i = 0; i < 40; i++) { step(s); hs.push(hashState(s)); }
     return hs;
@@ -149,10 +149,10 @@ test('zone economy is deterministic per seed', () => {
 });
 
 test('spawnBounds applies inset and clamps to the arena', () => {
-  const zone = makeZone({ name: 'z', x0: 2, y0: 1, z0: 3, x1: 6, y1: 4, z1: 8, inset: 1 });
+  const zone = makeZone({ name: 'z', kind: 'fruit', x0: 2, y0: 1, z0: 3, x1: 6, y1: 4, z1: 8, inset: 1 });
   assert.deepEqual(spawnBounds(zone, { x: 15, y: 10, z: 15 }),
     { x0: 3, y0: 2, z0: 4, x1: 5, y1: 3, z1: 7 });
-  const edge = makeZone({ name: 'e', ...FULL, inset: 1 });
+  const edge = makeZone({ name: 'e', kind: 'fruit', ...FULL, inset: 1 });
   assert.deepEqual(spawnBounds(edge, { x: 30, y: 20, z: 30 }),
     { x0: 1, y0: 1, z0: 1, x1: 28, y1: 18, z1: 28 });
   assert.ok(zoneContains(zone, 3, 2, 4));

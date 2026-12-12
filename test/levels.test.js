@@ -13,14 +13,13 @@ import { idxOf, idxX } from '../src/sim/arena.js';
 import { keyX, keyY, keyZ } from '../src/sim/constants.js';
 
 test('LEVELS registry is ordered and lookup works', () => {
-  // Tutorial realm first (6 levels), then the validation blank, then the
-  // classic crystal realm.
-  assert.equal(LEVELS.length, 9);
+  // Tutorial realm first (6 levels), then the validation blank. The crystal
+  // realm (level1/level2) is backed out of the registry (definitions kept).
+  assert.equal(LEVELS.length, 7);
   assert.equal(LEVELS[0].id, 'tut1');
   assert.equal(LEVELS[6].id, 'void1');
-  assert.equal(LEVELS[7].id, 'level1');
-  assert.equal(LEVELS[8].id, 'level2');
-  assert.equal(levelById('level2'), LEVEL2);
+  assert.equal(levelById('level1'), null); // crystal realm backed out
+  assert.equal(levelById('level2'), null);
   assert.equal(levelById('tut4'), TUT4);
   assert.equal(levelById('nope'), null);
 });
@@ -158,6 +157,7 @@ test('worldOptionsFor maps the descriptor and honours overrides', () => {
 test('eat goal wins via its tag and emits exactly one goal event', () => {
   const s = createWorld({
     seed: 7,
+    zones: [makeZone({ name: 'arena', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 29, y1: 19, z1: 29, inset: 0, concurrent: 3, stock: Infinity })],
     goal: { type: 'eat', zone: 'arena', count: 2, via: 'clear' },
   });
   const head = () => s.body[0];
@@ -178,7 +178,7 @@ test('reach goal: head inside the zone wins, outside does not', () => {
   // Whole-arena zone: the snake starts inside, so one step wins.
   const s = createWorld({
     seed: 7,
-    zones: [makeZone({ name: 'home', x0: 0, y0: 0, z0: 0, x1: 29, y1: 19, z1: 29 })],
+    zones: [makeZone({ name: 'home', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 29, y1: 19, z1: 29 })],
     goal: { type: 'reach', zone: 'home', via: 'home' },
   });
   step(s);
@@ -188,7 +188,7 @@ test('reach goal: head inside the zone wins, outside does not', () => {
   // A zone that excludes the spawn area never wins.
   const s2 = createWorld({
     seed: 7,
-    zones: [makeZone({ name: 'corner', x0: 0, y0: 0, z0: 0, x1: 2, y1: 2, z1: 2 })],
+    zones: [makeZone({ name: 'corner', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 2, y1: 2, z1: 2 })],
     goal: { type: 'reach', zone: 'corner', via: 'corner' },
   });
   for (let i = 0; i < 5; i++) step(s2);
@@ -211,6 +211,7 @@ test('collect goal: eating the shard wins, eating nothing does not', () => {
 test('anyOf goal takes the first satisfied branch', () => {
   const s = createWorld({
     seed: 7,
+    zones: [makeZone({ name: 'arena', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 29, y1: 19, z1: 29, inset: 0, concurrent: 3, stock: Infinity })],
     goal: {
       anyOf: [
         { type: 'eat', zone: 'arena', count: 99 }, // unreachable
@@ -226,7 +227,7 @@ test('anyOf goal takes the first satisfied branch', () => {
 
 test('goal events are replay-safe (hash matches a live run)', () => {
   // Reach goal: won deterministically on tick 1 regardless of fruit luck.
-  const opts = { seed: 9, goal: { type: 'reach', zone: 'arena', via: 'clear' } };
+  const opts = { seed: 9, zones: [makeZone({ name: 'arena', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 29, y1: 19, z1: 29, inset: 0, concurrent: 3, stock: Infinity })], goal: { type: 'reach', zone: 'arena', via: 'clear' } };
   const s = createWorld(opts);
   step(s);
   assert.ok(s.won, 'goal must fire on the first tick');

@@ -30,6 +30,7 @@ const VOID_ARENA = makeArena(24, 16, 24);
 const TUT_ZONES = Object.freeze([
   makeZone({
     name: 'arena',
+    kind: 'fruit',
     x0: 0, y0: 0, z0: 0,
     x1: TUT_ARENA.x - 1, y1: TUT_ARENA.y - 1, z1: TUT_ARENA.z - 1,
     inset: 1,
@@ -203,8 +204,8 @@ export const LEVEL2 = Object.freeze({
   realm: 'crystal',
   arena: LEVEL2_ARENA,
   zones: Object.freeze([
-    makeZone({ name: 'roomA', x0: 0, y0: 0, z0: 0, x1: 20, y1: 25, z1: 41, inset: 1, concurrent: 3, stock: 12 }),
-    makeZone({ name: 'roomB', x0: 22, y0: 0, z0: 0, x1: 41, y1: 25, z1: 41, inset: 1, concurrent: 3, stock: 12 }),
+    makeZone({ name: 'roomA', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 20, y1: 25, z1: 41, inset: 1, concurrent: 3, stock: 12 }),
+    makeZone({ name: 'roomB', kind: 'fruit', x0: 22, y0: 0, z0: 0, x1: 41, y1: 25, z1: 41, inset: 1, concurrent: 3, stock: 12 }),
   ]),
   doors: LEVEL2_ARCH.doors,
   walls: LEVEL2_ARCH.walls,
@@ -231,7 +232,6 @@ export const TUT1 = Object.freeze({
   items: [],
   shards: [],
   crystals: [],
-  crystalSpawn: false,
   goal: Object.freeze({ type: 'eat', zone: 'arena', count: 5, via: 'clear' }),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut2', reward: Object.freeze({ credits: 20 }) }),
@@ -253,7 +253,6 @@ export const TUT2 = Object.freeze({
   items: [],
   shards: [],
   crystals: [],
-  crystalSpawn: false,
   body: buildTutLoopBody(),
   goal: Object.freeze({ type: 'eat', zone: 'arena', count: 5, via: 'clear' }),
   outcomes: Object.freeze({
@@ -274,7 +273,6 @@ export const TUT3 = Object.freeze({
   items: [],
   shards: [],
   crystals: TUT3_CRYSTALS,
-  crystalSpawn: false,
   goal: Object.freeze({ type: 'eat', zone: 'arena', count: 5, via: 'clear' }),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut4', reward: Object.freeze({ credits: 30 }) }),
@@ -299,7 +297,6 @@ export const TUT4 = Object.freeze({
   // the cells are feed.
   crystals: Object.freeze([...buildTutCurtain(TUT_ARENA, 16), { x: 18, y: 7, z: 10 }]),
   pickups: Object.freeze([{ kind: 'ring', x: 15, y: 7, z: 10 }]),
-  crystalSpawn: false,
   goal: Object.freeze({ type: 'reachCrystal', x: 18, y: 7, z: 10, via: 'clear' }),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut5', reward: Object.freeze({ credits: 40 }) }),
@@ -328,7 +325,6 @@ export const TUT5 = Object.freeze({
   // Chill berry just ahead of the spawn: slows the snake for precise pillar
   // navigation (the "slow waters" lesson). Goal crystal at the far corner.
   pickups: Object.freeze([{ kind: 'chill', x: 15, y: 7, z: 10 }]),
-  crystalSpawn: false,
   goal: Object.freeze({ type: 'reachCrystal', x: 17, y: 7, z: 16, via: 'clear' }),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut6', reward: Object.freeze({ credits: 40 }) }),
@@ -342,8 +338,8 @@ export const TUT6 = Object.freeze({
   realm: 'tutorial',
   arena: TUT_ARENA,
   zones: Object.freeze([
-    makeZone({ name: 'roomA', x0: 0, y0: 0, z0: 0, x1: 9, y1: 13, z1: 19, inset: 1, concurrent: 3, stock: 8 }),
-    makeZone({ name: 'roomB', x0: 11, y0: 0, z0: 0, x1: 19, y1: 13, z1: 19, inset: 1, concurrent: 3, stock: 8 }),
+    makeZone({ name: 'roomA', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 9, y1: 13, z1: 19, inset: 1, concurrent: 3, stock: 8 }),
+    makeZone({ name: 'roomB', kind: 'fruit', x0: 11, y0: 0, z0: 0, x1: 19, y1: 13, z1: 19, inset: 1, concurrent: 3, stock: 8 }),
   ]),
   walls: Object.freeze([buildVaultWall(TUT_ARENA)]),
   doors: Object.freeze([{ id: 'vault', cells: Int32Array.from(buildVaultDoor(TUT_ARENA)) }]),
@@ -351,7 +347,6 @@ export const TUT6 = Object.freeze({
   items: [],
   shards: Object.freeze([{ x: 16, y: 7, z: 10 }]),
   crystals: [],
-  crystalSpawn: false,
   spawn: Object.freeze({ x: 4, y: 7, z: 10 }),
   goal: Object.freeze({ type: 'collect', kind: 'shard', via: 'collect' }),
   outcomes: Object.freeze({
@@ -366,7 +361,7 @@ export const VOID1 = Object.freeze({
   realm: 'validation',
   arena: VOID_ARENA,
   zones: Object.freeze([
-    makeZone({ name: 'void', x0: 0, y0: 0, z0: 0, x1: VOID_ARENA.x - 1, y1: VOID_ARENA.y - 1, z1: VOID_ARENA.z - 1, inset: 1, concurrent: 3, stock: Infinity }),
+    makeZone({ name: 'void', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: VOID_ARENA.x - 1, y1: VOID_ARENA.y - 1, z1: VOID_ARENA.z - 1, inset: 1, concurrent: 3, stock: Infinity }),
   ]),
   doors: [],
   walls: Object.freeze([buildRoomPartition(VOID_ARENA, 12)]),
@@ -374,7 +369,6 @@ export const VOID1 = Object.freeze({
   items: [],
   shards: [],
   crystals: [],
-  crystalSpawn: false,
   goal: Object.freeze({ type: 'eat', zone: 'void', count: 3, via: 'clear' }),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: null, reward: Object.freeze({ credits: 0 }) }),
@@ -437,8 +431,11 @@ function buildVaultDoor(a) {
 // Registries
 // ---------------------------------------------------------------------------
 
-/** All levels in progression order (flat). Tutorial first, then validation. */
-export const LEVELS = Object.freeze([TUT1, TUT2, TUT3, TUT4, TUT5, TUT6, VOID1, LEVEL1, LEVEL2]);
+/** All levels in progression order (flat). Tutorial first, then validation.
+ *  The crystal realm (LEVEL1 'Crystal Arena' + LEVEL2 'The Gate') is backed
+ *  out of the active menu: definitions are kept above for a future re-add
+ *  but are intentionally absent from this registry and from REALMS. */
+export const LEVELS = Object.freeze([TUT1, TUT2, TUT3, TUT4, TUT5, TUT6, VOID1]);
 
 /**
  * Realm metadata: display order + labels for the level select. Each realm
@@ -447,7 +444,6 @@ export const LEVELS = Object.freeze([TUT1, TUT2, TUT3, TUT4, TUT5, TUT6, VOID1, 
 export const REALMS = Object.freeze([
   Object.freeze({ id: 'tutorial', name: 'Tutorial', levels: Object.freeze(['tut1', 'tut2', 'tut3', 'tut4', 'tut5', 'tut6']) }),
   Object.freeze({ id: 'validation', name: 'The Void', levels: Object.freeze(['void1']) }),
-  Object.freeze({ id: 'crystal', name: 'Crystal', levels: Object.freeze(['level1', 'level2']) }),
 ]);
 
 /** Look up a level descriptor by id, or null. */
@@ -484,6 +480,7 @@ export function worldOptionsFor(level, extra = {}) {
     inventory: { ...(level.inventory ?? {}) },
     hazardPolicy: level.hazardPolicy ?? null,
     rules: level.rules ?? {},
+    maxPickups: level.maxPickups,
     ...extra,
   };
 }

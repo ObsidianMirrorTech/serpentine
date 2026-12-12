@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, applyIntent } from '../src/sim/world.js';
 import { autopilotIntent } from '../src/sim/autopilot.js';
+import { makeZone } from '../src/sim/zones.js';
 
 const VOCAB = new Set(['left', 'right', 'up', 'down']);
 
@@ -12,7 +13,7 @@ const VOCAB = new Set(['left', 'right', 'up', 'down']);
 // deterministic). On real hardware the full budgets below run in seconds.
 
 function run(mode, seed, ticks) {
-  const s = createWorld({ seed, mode });
+  const s = createWorld({ seed, mode, zones: [makeZone({ name: 'all', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 29, y1: 19, z1: 29, inset: 1, concurrent: 3, stock: Infinity })] });
   const log = [];
   for (let i = 0; i < ticks && !s.dead; i++) {
     const it = autopilotIntent(s);

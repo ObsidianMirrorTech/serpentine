@@ -9,7 +9,7 @@ test('createWorld produces a well-formed starting state', () => {
   assert.equal(s.tick, 0);
   assert.equal(s.dead, false);
   assert.ok(s.body.length >= 3);
-  assert.equal(s.pickups.size, 3);
+  assert.equal(s.pickups.size, 0); // bare world: no zones declared, so nothing spawns
   assert.equal(s.score, 0);
   assert.equal(s.eaten, 0);
 });
