@@ -9,6 +9,10 @@
  * tutorial realm teaches one mechanic per level; the validation realm is a
  * deliberately empty world used to exercise navigation and the realm system.
  *
+ * Every level carries its own GEOMETRY: arenas differ in size, and walls are
+ * built from purpose-specific helpers (open box, ring, curtain, pillar
+ * slalom, vault, cross-partitions) so no two levels look alike.
+ *
  * The sim stays pure: descriptors are frozen data, and createWorld consumes
  * them through worldOptionsFor(). Nothing here touches DOM/WebGL/storage.
  * @module sim/levels
@@ -23,8 +27,17 @@ const LEVEL2_ARENA = makeArena(42, 26, 42);
 /** Small open tutorial arena (20 x 14 x 20) — room to learn, no clutter. */
 const TUT_ARENA = makeArena(20, 14, 20);
 
-/** Validation arena: an empty world to prove navigation + realm plumbing. */
-const VOID_ARENA = makeArena(24, 16, 24);
+/** T3 arena: taller + wider (22 x 16 x 20) — a distinct silhouette. */
+const TUT3_ARENA = makeArena(22, 16, 20);
+
+/** T5 arena: the wide fast chamber (24 x 14 x 22). */
+const TUT5_ARENA = makeArena(24, 14, 22);
+
+/** T6 arena: the small vault box (18 x 12 x 18). */
+const TUT6_ARENA = makeArena(18, 12, 18);
+
+/** Validation arena: a big blank world to prove navigation + realm plumbing. */
+const VOID_ARENA = makeArena(26, 16, 26);
 
 /** One zone covering the whole tutorial arena, unlimited fruit stock. */
 const TUT_ZONES = Object.freeze([
@@ -38,6 +51,38 @@ const TUT_ZONES = Object.freeze([
     stock: Infinity,
   }),
 ]);
+
+/** Fruit zone covering a whole arena (tutorial levels are fruit-only). */
+function fruitZone(a, over = {}) {
+  return makeZone({
+    name: 'arena',
+    kind: 'fruit',
+    x0: 0, y0: 0, z0: 0,
+    x1: a.x - 1, y1: a.y - 1, z1: a.z - 1,
+    inset: 1,
+    concurrent: 3,
+    stock: Infinity,
+    ...over,
+  });
+}
+
+/** Full-height wall cells on the x-plane at coordinate `x`, z from z0..z1. */
+function xWallCells(a, x, z0, z1) {
+  const cells = [];
+  for (let z = z0; z <= z1; z++) {
+    for (let y = 0; y < a.y; y++) cells.push(idxOf(a, x, y, z));
+  }
+  return Int32Array.from(cells);
+}
+
+/** Full-height wall cells on the z-plane at coordinate `z`, x from x0..x1. */
+function zWallCells(a, z, x0, x1) {
+  const cells = [];
+  for (let x = x0; x <= x1; x++) {
+    for (let y = 0; y < a.y; y++) cells.push(idxOf(a, x, y, z));
+  }
+  return Int32Array.from(cells);
+}
 
 /**
  * Level 2 architecture: a full interior wall at x=21 (the plane midpoint)
@@ -110,10 +155,9 @@ function buildTutCurtain(a, x) {
   return cells;
 }
 
-/** T5 — full-height stop-wall pillars at (x,z) spots: recoverable obstacles
+/** Full-height stop-wall pillars at (x,z) spots: recoverable obstacles
  *  (bump + pin, never death). One planar group per pillar (shared x). */
-function buildTutPillarWalls(positions) {
-  const a = TUT_ARENA;
+function buildTutPillarWalls(positions, a = TUT_ARENA) {
   return positions.map(([px, pz]) => {
     const cells = [];
     for (let y = 0; y < a.y; y++) cells.push(idxOf(a, px, y, pz));
@@ -144,6 +188,23 @@ function buildRoomPartition(a, x, holeY = 5, holeZ = 5) {
     }
   }
   return { cells: Int32Array.from(cells), axis: 'x', hazard: 'stop' };
+}
+
+/** Z-plane room partition: a full z-plane wall at coordinate `z` with a
+ *  centred doorway (holeY tall, holeX wide). One declared z-axis panel. */
+function buildRoomPartitionZ(a, z, holeY = 5, holeX = 5) {
+  const cells = [];
+  const yMid = (a.y / 2) | 0;
+  const xMid = (a.x / 2) | 0;
+  const y0 = yMid - ((holeY / 2) | 0);
+  const x0 = xMid - ((holeX / 2) | 0);
+  for (let x = 0; x < a.x; x++) {
+    for (let y = 0; y < a.y; y++) {
+      const inHole = y >= y0 && y < y0 + holeY && x >= x0 && x < x0 + holeX;
+      if (!inHole) cells.push(idxOf(a, x, y, z));
+    }
+  }
+  return { cells: Int32Array.from(cells), axis: 'z', hazard: 'stop' };
 }
 
 // ---------------------------------------------------------------------------
@@ -219,7 +280,11 @@ export const LEVEL2 = Object.freeze({
   }),
 });
 
-/** T1 — First Light: eat 5 fruit in two connected rooms. Nothing to die to. */
+/**
+ * T1 — First Light: eat 5 fruit in a FULLY OPEN arena. No walls, no hazards,
+ * nothing to die to — the lesson is pure movement + eating. The open box is
+ * the visual baseline every other level diverges from.
+ */
 export const TUT1 = Object.freeze({
   id: 'tut1',
   name: 'First Light',
@@ -227,7 +292,7 @@ export const TUT1 = Object.freeze({
   arena: TUT_ARENA,
   zones: TUT_ZONES,
   doors: [],
-  walls: Object.freeze([buildRoomPartition(TUT_ARENA, 10)]),
+  walls: Object.freeze([]), // fully open — the lesson is just movement + eating
   keys: [],
   items: [],
   shards: [],
@@ -260,26 +325,45 @@ export const TUT2 = Object.freeze({
   }),
 });
 
-/** T3 — Dangerous Crystals: eat fruit placed around a crystal cluster; room partition. */
+/**
+ * T3 — Dangerous Crystals: a lethal crystal cluster in an open-sided corral,
+ * framed by scattered stop-wall pillars. Bigger arena (22 x 16 x 20), and the
+ * corral + pillar scatter reads completely differently from a plain partition:
+ * the lesson is route-around (crystals are death, fruit is safe).
+ */
 export const TUT3 = Object.freeze({
   id: 'tut3',
   name: 'Dangerous Crystals',
   realm: 'tutorial',
-  arena: TUT_ARENA,
-  zones: TUT_ZONES,
+  arena: TUT3_ARENA,
+  zones: Object.freeze([fruitZone(TUT3_ARENA)]),
   doors: [],
-  walls: Object.freeze([buildRoomPartition(TUT_ARENA, 10)]),
+  walls: Object.freeze([
+    // Scattered pillars framing the approach (recoverable bumps, never death).
+    ...buildTutPillarWalls([[6, 5], [6, 14], [16, 6], [16, 13]], TUT3_ARENA),
+    // Open-sided corral around the crystal cluster (open on the -x approach).
+    { cells: zWallCells(TUT3_ARENA, 7, 9, 13), axis: 'z', hazard: 'stop' },
+    { cells: zWallCells(TUT3_ARENA, 13, 9, 13), axis: 'z', hazard: 'stop' },
+    { cells: xWallCells(TUT3_ARENA, 14, 8, 12), axis: 'x', hazard: 'stop' },
+  ]),
   keys: [],
   items: [],
   shards: [],
   crystals: TUT3_CRYSTALS,
+  // Explicit spawn: head at (4,8,10) facing +x toward the corral; the 5-cell
+  // body trails to x=0, clear of every wall.
+  spawn: Object.freeze({ x: 4, y: 8, z: 10 }),
   goal: Object.freeze({ type: 'eat', zone: 'arena', count: 5, via: 'clear' }),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut4', reward: Object.freeze({ credits: 30 }) }),
   }),
 });
 
-/** T4 — The Ring: reach the far crystal through a curtain; ring before it. */
+/**
+ * T4 — The Ring: reach the far crystal through a curtain; ring before it.
+ * The curtain sits OFF-CENTRE (x=13), so the far side is a small antechamber
+ * holding the goal crystal — the arena is visibly asymmetric, not a half-split.
+ */
 export const TUT4 = Object.freeze({
   id: 'tut4',
   name: 'The Ring',
@@ -291,70 +375,86 @@ export const TUT4 = Object.freeze({
   keys: [],
   items: [],
   shards: [],
-  // A FULL crystal curtain at x=16 divides the arena; the goal crystal burns
-  // at x=18 beyond it. The ring (placed at x=15, one step ahead of the spawn)
+  // A FULL crystal curtain at x=13 divides the arena; the goal crystal burns
+  // at x=15 beyond it. The ring (placed at x=12, one step ahead of the spawn)
   // is the only way through: outside a ring the curtain is lethal, inside it
   // the cells are feed.
-  crystals: Object.freeze([...buildTutCurtain(TUT_ARENA, 16), { x: 18, y: 7, z: 10 }]),
-  pickups: Object.freeze([{ kind: 'ring', x: 15, y: 7, z: 10 }]),
-  goal: Object.freeze({ type: 'reachCrystal', x: 18, y: 7, z: 10, via: 'clear' }),
+  crystals: Object.freeze([...buildTutCurtain(TUT_ARENA, 13), { x: 15, y: 7, z: 10 }]),
+  pickups: Object.freeze([{ kind: 'ring', x: 12, y: 7, z: 10 }]),
+  // Explicit spawn: the default centre would land PAST the curtain; head at
+  // (4,7,10) with the ring one step ahead.
+  spawn: Object.freeze({ x: 4, y: 7, z: 10 }),
+  goal: Object.freeze({ type: 'reachCrystal', x: 15, y: 7, z: 10, via: 'clear' }),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut5', reward: Object.freeze({ credits: 40 }) }),
   }),
 });
 
-/** T5 — Slow Waters: a wide fast chamber; chill berry; stop-wall pillars + room partition. */
+/**
+ * T5 — Slow Waters: a staggered pillar SLALOM across a wide chamber (24 x 14
+ * x 22) — no full partition anywhere. Bumping a pillar is a recoverable pin,
+ * never death. The chill berry slows the snake for the weave; the goal crystal
+ * burns in the far corner.
+ */
 export const TUT5 = Object.freeze({
   id: 'tut5',
   name: 'Slow Waters',
   realm: 'tutorial',
-  arena: TUT_ARENA,
-  zones: TUT_ZONES,
+  arena: TUT5_ARENA,
+  zones: Object.freeze([fruitZone(TUT5_ARENA)]),
   doors: [],
-  // Full-height stop-wall pillars between spawn and goal: bumping one is a
-  // recoverable pin, never death (the recovery lesson). Room partition at x=10
-  // splits the arena into two connected chambers.
-  walls: Object.freeze([
-    ...buildTutPillarWalls([[15, 8], [15, 13], [16, 11], [16, 15], [17, 13]]),
-    buildRoomPartition(TUT_ARENA, 10),
-  ]),
+  // Staggered pillar field: alternating z offsets force a weave from spawn to
+  // the far-corner crystal. Bumping one is a recoverable pin, never death.
+  walls: Object.freeze(buildTutPillarWalls(
+    [[9, 6], [9, 15], [12, 9], [12, 17], [15, 6], [15, 12], [18, 9], [18, 15]],
+    TUT5_ARENA,
+  )),
   keys: [],
   items: [],
   shards: [],
-  crystals: Object.freeze([{ x: 17, y: 7, z: 16 }]),
+  crystals: Object.freeze([{ x: 21, y: 7, z: 16 }]),
   // Chill berry just ahead of the spawn: slows the snake for precise pillar
-  // navigation (the "slow waters" lesson). Goal crystal at the far corner.
-  pickups: Object.freeze([{ kind: 'chill', x: 15, y: 7, z: 10 }]),
-  goal: Object.freeze({ type: 'reachCrystal', x: 17, y: 7, z: 16, via: 'clear' }),
+  // navigation (the "slow waters" lesson).
+  pickups: Object.freeze([{ kind: 'chill', x: 6, y: 7, z: 11 }]),
+  // Explicit spawn: head at (4,7,11), chill berry directly ahead.
+  spawn: Object.freeze({ x: 4, y: 7, z: 11 }),
+  goal: Object.freeze({ type: 'reachCrystal', x: 21, y: 7, z: 16, via: 'clear' }),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut6', reward: Object.freeze({ credits: 40 }) }),
   }),
 });
 
-/** T6 — The Vault: key + door + shard (the gate concept, tutorial scale). */
+/**
+ * T6 — The Vault: key + door + shard (the gate concept, tutorial scale). A
+ * SMALL kill-walled box (18 x 12 x 18 arena) in the far corner; the only way
+ * in is the door.
+ */
 export const TUT6 = Object.freeze({
   id: 'tut6',
   name: 'The Vault',
   realm: 'tutorial',
-  arena: TUT_ARENA,
+  arena: TUT6_ARENA,
   zones: Object.freeze([
-    makeZone({ name: 'roomA', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 9, y1: 13, z1: 19, inset: 1, concurrent: 3, stock: 8 }),
-    makeZone({ name: 'roomB', kind: 'fruit', x0: 11, y0: 0, z0: 0, x1: 19, y1: 13, z1: 19, inset: 1, concurrent: 3, stock: 8 }),
+    makeZone({ name: 'roomA', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 11, y1: 11, z1: 17, inset: 1, concurrent: 3, stock: 8 }),
+    makeZone({ name: 'roomB', kind: 'fruit', x0: 13, y0: 0, z0: 0, x1: 17, y1: 11, z1: 17, inset: 1, concurrent: 3, stock: 8 }),
   ]),
-  walls: Object.freeze([buildVaultWall(TUT_ARENA)]),
-  doors: Object.freeze([{ id: 'vault', cells: Int32Array.from(buildVaultDoor(TUT_ARENA)) }]),
-  keys: Object.freeze([{ keyId: 'vault', x: 5, y: 7, z: 10 }]),
+  walls: Object.freeze([buildVaultWall(TUT6_ARENA), ...buildVaultSideWalls(TUT6_ARENA)]),
+  doors: Object.freeze([{ id: 'vault', cells: Int32Array.from(buildVaultDoor(TUT6_ARENA)) }]),
+  keys: Object.freeze([{ keyId: 'vault', x: 6, y: 6, z: 9 }]),
   items: [],
-  shards: Object.freeze([{ x: 16, y: 7, z: 10 }]),
+  shards: Object.freeze([{ x: 15, y: 6, z: 9 }]),
   crystals: [],
-  spawn: Object.freeze({ x: 4, y: 7, z: 10 }),
+  // Explicit spawn: head at (4,6,9), key directly ahead at (6,6,9).
+  spawn: Object.freeze({ x: 4, y: 6, z: 9 }),
   goal: Object.freeze({ type: 'collect', kind: 'shard', via: 'collect' }),
   outcomes: Object.freeze({
     collect: Object.freeze({ nextLevel: 'void1', reward: Object.freeze({ credits: 60 }) }),
   }),
 });
 
-/** V1 — The Blank: a validation world with room partitions to exercise navigation + the realm system. */
+/** V1 — The Blank: a big validation world (26 x 16 x 26) split into FOUR rooms
+ *  by two crossing stop-wall partitions (x=13 and z=13), each with a centred
+ *  doorway. Exercises navigation between rooms + the realm system. */
 export const VOID1 = Object.freeze({
   id: 'void1',
   name: 'The Blank',
@@ -364,7 +464,10 @@ export const VOID1 = Object.freeze({
     makeZone({ name: 'void', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: VOID_ARENA.x - 1, y1: VOID_ARENA.y - 1, z1: VOID_ARENA.z - 1, inset: 1, concurrent: 3, stock: Infinity }),
   ]),
   doors: [],
-  walls: Object.freeze([buildRoomPartition(VOID_ARENA, 12)]),
+  walls: Object.freeze([
+    buildRoomPartition(VOID_ARENA, 13),
+    buildRoomPartitionZ(VOID_ARENA, 13),
+  ]),
   keys: [],
   items: [],
   shards: [],
@@ -406,23 +509,37 @@ function buildStopRing(a, d) {
   ];
 }
 
-/** The vault's dividing wall (x=10 plane) minus the door hole. */
+/**
+ * The vault's dividing wall: the x=12 plane, z 6..12, minus the door hole —
+ * the west face of a compact kill-walled room (the room's other faces are the
+ * side walls + the arena boundary).
+ */
 function buildVaultWall(a) {
   const cells = [];
-  for (let z = 0; z < a.z; z++) {
+  for (let z = 6; z <= 12; z++) {
     for (let y = 0; y < a.y; y++) {
-      const isDoor = y >= 5 && y <= 9 && z >= 8 && z <= 12;
-      if (!isDoor) cells.push(idxOf(a, 10, y, z));
+      const isDoor = y >= 4 && y <= 8 && z >= 8 && z <= 10;
+      if (!isDoor) cells.push(idxOf(a, 12, y, z));
     }
   }
   return { cells: Int32Array.from(cells), axis: 'x', hazard: 'kill' };
 }
 
-/** The vault door hole cells (3x5 opening in the x=10 plane). */
+/** The vault's side walls: z=6 and z=12 planes, x 13..16 (kill). One declared
+ *  z-axis panel each — together with the dividing wall they enclose the room. */
+function buildVaultSideWalls(a) {
+  return [6, 12].map((z) => ({
+    cells: zWallCells(a, z, 13, 16),
+    axis: 'z',
+    hazard: 'kill',
+  }));
+}
+
+/** The vault door hole cells (5-tall x 3-deep opening in the x=12 plane). */
 function buildVaultDoor(a) {
   const cells = [];
-  for (let z = 8; z <= 12; z++) {
-    for (let y = 5; y <= 9; y++) cells.push(idxOf(a, 10, y, z));
+  for (let z = 8; z <= 10; z++) {
+    for (let y = 4; y <= 8; y++) cells.push(idxOf(a, 12, y, z));
   }
   return cells;
 }
