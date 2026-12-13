@@ -158,7 +158,8 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
 - Declarative goals: `eat` / `reach` / `collect` / `reachCrystal` / `anyOf`.
 - Starvation OFF: hunger clock keeps running (score-modifier hook reserved) but
   tail shedding is disabled — the body never unnaturally disappears.
-- Self-collision OFF: body pass-through (ring/sandbox behavior).
+- Self-collision ON by default: the snake dies on its own body; disable with
+  `rules.selfCollision: false` for pass-through (ring/sandbox behavior).
 - Shield fix is a "pinned" latch in sim state (deterministic, replay-safe).
 - Countdown is shell-side only (800ms per digit, GO at 2400ms); it accepts
   pre-steering, logged at tick 0.
