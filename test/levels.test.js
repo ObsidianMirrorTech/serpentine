@@ -1,6 +1,6 @@
 /**
  * Phase 4a level framework tests: descriptor sanity, worldOptionsFor,
- * declarative goal evaluation (eat / reach / collect / anyOf), and the
+ * declarative goal evaluation (eat / reach / collect / anyOf / allOf), and the
  * Level 2 key -> door -> Exit Shard flow.
  */
 import test from 'node:test';
@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { createWorld, step, hashState } from '../src/sim/world.js';
 import { runReplay } from '../src/sim/replay.js';
 import { LEVELS, REALMS, TUT1, TUT2, TUT3, TUT4, TUT5, TUT6, VOID1, LEVEL1, LEVEL2, levelById, realmById, worldOptionsFor } from '../src/sim/levels.js';
-import { makeZone } from '../src/sim/zones.js';
-import { idxOf, idxX } from '../src/sim/arena.js';
+import { makeZone, spawnBounds } from '../src/sim/zones.js';
+import { idxOf, idxX, idxY, idxZ } from '../src/sim/arena.js';
 import { keyX, keyY, keyZ } from '../src/sim/constants.js';
 
 test('LEVELS registry is ordered and lookup works', () => {
@@ -88,15 +88,17 @@ test('explicit crystals: createWorld places them deterministically', () => {
 });
 
 test('reachCrystal goal: head in the crystal cell wins, elsewhere does not', () => {
-  // Goal crystal directly ahead of the spawn: one step wins.
+  // Goal crystal directly ahead of the spawn: one step wins. TUT1 is a walled
+  // room now, so the crystal sits inside it (explicit spawn x=10, crystal x=11).
   const s = createWorld({
     seed: 7,
     arena: TUT1.arena,
     zones: TUT1.zones,
-    crystals: [{ x: 15, y: 7, z: 10 }],
-    goal: { type: 'reachCrystal', x: 15, y: 7, z: 10, via: 'clear' },
+    spawn: { x: 10, y: 7, z: 10 },
+    crystals: [{ x: 11, y: 7, z: 10 }],
+    goal: { type: 'reachCrystal', x: 11, y: 7, z: 10, via: 'clear' },
   });
-  step(s); // head 14 -> 15 enters the crystal cell
+  step(s); // head 10 -> 11 enters the crystal cell
   assert.ok(s.won, 'reaching the crystal must win');
   assert.equal(s.won.via, 'clear');
 
@@ -226,6 +228,27 @@ test('anyOf goal takes the first satisfied branch', () => {
   assert.equal(s.won.via, 'either'); // the anyOf's own tag wins
 });
 
+test('allOf goal requires every branch to complete', () => {
+  const s = createWorld({
+    seed: 7,
+    zones: [makeZone({ name: 'arena', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 29, y1: 19, z1: 29, inset: 0, concurrent: 3, stock: Infinity })],
+    goal: {
+      allOf: [
+        { type: 'eat', zone: 'a', count: 1 },
+        { type: 'eat', zone: 'b', count: 1 },
+      ],
+      via: 'both',
+    },
+  });
+  s.goalEaten.a = 1;
+  step(s);
+  assert.ok(!s.won, 'one completed branch must not win');
+  s.goalEaten.b = 1;
+  step(s);
+  assert.ok(s.won, 'every branch completed must win');
+  assert.equal(s.won.via, 'both');
+});
+
 test('goal events are replay-safe (hash matches a live run)', () => {
   // Reach goal: won deterministically on tick 1 regardless of fruit luck.
   const opts = { seed: 9, zones: [makeZone({ name: 'arena', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 29, y1: 19, z1: 29, inset: 0, concurrent: 3, stock: Infinity })], goal: { type: 'reach', zone: 'arena', via: 'clear' } };
@@ -270,4 +293,81 @@ test('LEVEL2 key placement opens the gate when eaten', () => {
   s.pickups.set(pathIdx, { kind: 'key', idx: pathIdx, keyId: key.keyId ?? 'gate' });
   step(s); // eat the key
   assert.equal(s.openDoors.gate, true);
+});
+
+test('TUT6 vault is sealed: the shard is reachable only through the door', () => {
+  const s = createWorld(worldOptionsFor(TUT6, { seed: 11 }));
+  const a = s.arena;
+  const shard = TUT6.shards[0];
+  const shardIdx = idxOf(a, shard.x, shard.y, shard.z);
+  const headIdx = idxOf(a, keyX(s.body[0]), keyY(s.body[0]), keyZ(s.body[0]));
+  // Flood-fill from the head over free cells. With the door treated as
+  // BLOCKED the vault must be unreachable (the old side walls left a
+  // walk-around gap at the arena edge); with the door open it must connect.
+  const flood = (extraBlocked) => {
+    const blocked = new Set(s.walls);
+    if (extraBlocked) for (const d of TUT6.doors) for (const c of d.cells) blocked.add(c);
+    const seen = new Set([headIdx]);
+    const q = [headIdx];
+    while (q.length) {
+      const c = q.pop();
+      const cx = idxX(a, c), cy = idxY(a, c), cz = idxZ(a, c);
+      const nb = [];
+      if (cx > 0) nb.push([cx - 1, cy, cz]);
+      if (cx < a.x - 1) nb.push([cx + 1, cy, cz]);
+      if (cy > 0) nb.push([cx, cy - 1, cz]);
+      if (cy < a.y - 1) nb.push([cx, cy + 1, cz]);
+      if (cz > 0) nb.push([cx, cy, cz - 1]);
+      if (cz < a.z - 1) nb.push([cx, cy, cz + 1]);
+      for (const [nx, ny, nz] of nb) {
+        const ni = idxOf(a, nx, ny, nz);
+        if (!blocked.has(ni) && !seen.has(ni)) { seen.add(ni); q.push(ni); }
+      }
+    }
+    return seen;
+  };
+  assert.ok(!flood(true).has(shardIdx), 'shard must be unreachable with the door closed');
+  assert.ok(flood(false).has(shardIdx), 'shard must be reachable with the door open');
+});
+
+test('every level: head spawns clear of walls and all free zone cells are reachable', () => {
+  // Regression guard for the defect class that shipped in the first geometry
+  // pass: a head buried in a wall (VOID1) or fruit cut off behind sealed
+  // geometry (TUT2). For each level: head must not sit in a wall, and every
+  // FREE cell of every zone's spawn bounds must be flood-fill reachable from
+  // the head (doors open). Wall cells inside a zone bound are never spawned
+  // on (spawnIsSafe avoids them), so they are skipped.
+  for (const level of LEVELS) {
+    const s = createWorld(worldOptionsFor(level, { seed: 5 }));
+    const a = s.arena;
+    const headIdx = idxOf(a, keyX(s.body[0]), keyY(s.body[0]), keyZ(s.body[0]));
+    assert.ok(!s.walls.has(headIdx), `${level.id}: head spawns inside a wall`);
+    const seen = new Set([headIdx]);
+    const q = [headIdx];
+    while (q.length) {
+      const c = q.pop();
+      const cx = idxX(a, c), cy = idxY(a, c), cz = idxZ(a, c);
+      const nb = [];
+      if (cx > 0) nb.push([cx - 1, cy, cz]);
+      if (cx < a.x - 1) nb.push([cx + 1, cy, cz]);
+      if (cy > 0) nb.push([cx, cy - 1, cz]);
+      if (cy < a.y - 1) nb.push([cx, cy + 1, cz]);
+      if (cz > 0) nb.push([cx, cy, cz - 1]);
+      if (cz < a.z - 1) nb.push([cx, cy, cz + 1]);
+      for (const [nx, ny, nz] of nb) {
+        const ni = idxOf(a, nx, ny, nz);
+        if (!s.walls.has(ni) && !seen.has(ni)) { seen.add(ni); q.push(ni); }
+      }
+    }
+    for (const z of (level.zones || [])) {
+      const b = spawnBounds(z, a);
+      for (let x = b.x0; x <= b.x1; x++)
+        for (let y = b.y0; y <= b.y1; y++)
+          for (let zz = b.z0; zz <= b.z1; zz++) {
+            const ci = idxOf(a, x, y, zz);
+            if (s.walls.has(ci)) continue;
+            assert.ok(seen.has(ci), `${level.id}: zone '${z.name}' cell (${x},${y},${zz}) free but unreachable`);
+          }
+    }
+  }
 });

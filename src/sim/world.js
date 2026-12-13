@@ -890,6 +890,7 @@ function evalGoal(state, events) {
  *  - {type:'collect', kind, count, via}  eat `count` pickups of `kind`
  *  - {type:'reachCrystal', x, y, z, via} bring the head into the crystal cell
  *  - {anyOf:[...goals], via}          first sub-goal to complete wins
+ *  - {allOf:[...goals], via}          every sub-goal must complete (AND)
  * Returns the `via` tag when met, else null. Unknown shapes never complete
  * (fail-safe rather than accidental win).
  */
@@ -901,6 +902,13 @@ function goalMet(state, goal) {
       if (via) return goal.via ?? via; // the anyOf's own tag wins when set
     }
     return null;
+  }
+  if (goal.allOf) {
+    // AND-composition: every sub-goal must be met (e.g. eat 3 in each room).
+    for (const sub of goal.allOf) {
+      if (!goalMet(state, sub)) return null;
+    }
+    return goal.via ?? 'clear';
   }
   if (goal.type === 'eat') {
     return (state.goalEaten[goal.zone] ?? 0) >= goal.count ? (goal.via ?? 'clear') : null;
