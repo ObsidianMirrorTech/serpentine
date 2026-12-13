@@ -204,12 +204,12 @@ Read **`TODO.md`** for the authoritative running log. As of this writing:
   TUT1–TUT6 + VOID1 + LEVEL1–LEVEL2, explicit body/crystals/pickups, `reachCrystal`
   goal, `crystalSpawn` suppression), **procedural music** (`audio/music.js` —
   12 tracks / 6 moods, lookahead scheduler, MUSIC dropdown, gameplay ducking),
-  **per-level geometry** (`levels.js` — each level gets its own arena dims and
-  a distinct wall layout: open box, stop-ring, pillar cluster, crystal curtain,
-  pillar maze, vault room, cross-partition rooms — via `buildStopRing` /
-  `buildVault*` / `buildTutPillarWalls` / `buildRoomPartition` helpers —
-  replacing the shared arena + repeated single-partition template that made
-  every level look identical).
+  **per-level geometry** (`levels.js` — every level now has a distinct layout
+  over varied arena dimensions: open box, stop-ring, pillar cluster, crystal
+  curtain, pillar maze, vault room, cross-partition rooms — via `buildStopRing`
+  / `buildTutPillarWalls` / `buildTutCurtain` / `buildVault*` /
+  `buildRoomPartition*` helpers — replacing the shared arena + repeated
+  single-partition template that made every level look identical).
 - Open: Shop UI (credits have no sink yet), narrative/story field, real-device
   mobile camera testing.
 
