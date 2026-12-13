@@ -114,9 +114,10 @@ const A = makeArena(10, 6, 10);
   ok(w.starveTicks > 500, 'hunger clock still runs with starvation off');
 }
 
-// --- 9. Starvation rule on (default): shedding happens. ---------------------
+// --- 9. Starvation rule on (opt-in): shedding happens. -----------------------
 {
-  const w = createWorld({ seed: 3, arena: A, length: 5, mode: 'sandbox' });
+  // Starvation defaults to OFF since the rules rework; opt in explicitly.
+  const w = createWorld({ seed: 3, arena: A, length: 5, mode: 'sandbox', rules: { starvation: true } });
   const startLen = w.body.length;
   for (let i = 0; i < 620; i++) step(w);
   ok(w.body.length < startLen, 'starvation-on sheds the tail past the limit');
@@ -146,7 +147,7 @@ const A = makeArena(10, 6, 10);
 // --- 11. Rules resolve to defaults when unspecified. -------------------------
 {
   const w = createWorld({ seed: 11, arena: A });
-  ok(w.rules.starvation === true, 'starvation defaults to on');
+  ok(w.rules.starvation === false, 'starvation defaults to off');
   ok(w.rules.selfCollision === true, 'selfCollision defaults to on');
   const a = createWorld({ seed: 11, arena: A, rules: { starvation: false, selfCollision: false } });
   const b = createWorld({ seed: 11, arena: A, rules: { starvation: false, selfCollision: false } });
