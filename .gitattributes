@@ -1,0 +1,6 @@
+# Normalize line endings so .bat files always check out with CRLF (cmd.exe
+# can misbehave with LF-only batch files) and everything else stays LF.
+* text=auto
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
