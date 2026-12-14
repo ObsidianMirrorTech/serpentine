@@ -167,8 +167,9 @@ function buildTutCurtain(a, x) {
 
 /** Full-height KILL pillars at (x,z) spots: lethal obstacles that motivate a
  *  careful weave (one touch ends the run). One planar group per pillar
- *  (shared x). */
-function buildTutPillarWalls(positions, a = TUT_ARENA) {
+ *  (shared x). Arena is a REQUIRED arg — no default: a forgotten arg would
+ *  silently build pillars at the wrong arena dims. */
+function buildTutPillarWalls(positions, a) {
   return positions.map(([px, pz]) => {
     const cells = [];
     for (let y = 0; y < a.y; y++) cells.push(idxOf(a, px, y, pz));

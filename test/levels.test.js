@@ -371,3 +371,89 @@ test('every level: head spawns clear of walls and all free zone cells are reacha
     }
   }
 });
+
+test('geometry lint: every level descriptor is structurally sound', () => {
+  // Generic structural guard over ALL level descriptors (active registry +
+  // the dormant LEVEL1/LEVEL2 backups, so a future re-add is covered too).
+  // Catches the defect class behind the original tutorial bugs: out-of-arena
+  // cells, doors buried in walls, malformed axis declarations, disconnected
+  // bodies — plus the REAL runtime invariant that every wall cell resolves to
+  // exactly one outcome (no cell with two purposes).
+  const all = [...LEVELS, LEVEL1, LEVEL2];
+  for (const level of all) {
+    const a = level.arena;
+    const maxIdx = a.x * a.y * a.z;
+    const walls = level.walls || [];
+    const doors = level.doors || [];
+
+    // 1. Every wall cell in-arena (friendly message; world construction also
+    //    enforces this, but this reports the level/group before it throws).
+    const wallCells = new Set();
+    for (const g of walls)
+      for (const idx of g.cells) {
+        assert.ok(idx >= 0 && idx < maxIdx,
+          `${level.id}: wall group has out-of-arena cell ${idx}`);
+        wallCells.add(idx);
+      }
+
+    // 2. Door cells in-arena and never overlapping a wall cell (doors and
+    //    walls must be complementary — else cellPanel ownership collides).
+    for (const d of doors)
+      for (const idx of d.cells) {
+        assert.ok(idx >= 0 && idx < maxIdx,
+          `${level.id}: door '${d.id}' has out-of-arena cell ${idx}`);
+        assert.ok(!wallCells.has(idx),
+          `${level.id}: door '${d.id}' cell ${idx} overlaps a wall group`);
+      }
+
+    // 3. Declared-axis groups actually share that axis coordinate (panel
+    //    validity — a wall panel must be planar on its declared axis).
+    for (const [gi, g] of walls.entries()) {
+      if (!g.axis) continue; // axis-less groups are auto-detected by walls.js
+      const coord = g.axis === 'x' ? idxX : g.axis === 'y' ? idxY : idxZ;
+      let shared = null;
+      for (const idx of g.cells) {
+        const c = coord(a, idx);
+        if (shared === null) shared = c;
+        assert.equal(c, shared,
+          `${level.id}: wall group ${gi} declares axis '${g.axis}' but cell ${idx} differs`);
+      }
+    }
+
+    // 4. Body chains are 1-cell-connected (consecutive cells adjacent).
+    if (level.body) {
+      for (let i = 1; i < level.body.length; i++) {
+        const dx = Math.abs(keyX(level.body[i]) - keyX(level.body[i - 1]));
+        const dy = Math.abs(keyY(level.body[i]) - keyY(level.body[i - 1]));
+        const dz = Math.abs(keyZ(level.body[i]) - keyZ(level.body[i - 1]));
+        assert.equal(dx + dy + dz, 1,
+          `${level.id}: body cell ${i} is not adjacent to cell ${i - 1}`);
+      }
+    }
+
+    // 5. REAL runtime invariant: construct the world and assert every wall
+    //    cell resolves to exactly ONE outcome — lethalWalls/stopWalls/
+    //    safeWalls must be pairwise disjoint. This TOLERATES harmless
+    //    same-hazard overlaps (walls.js cellPanel is first-assignment-wins and
+    //    the wall Set de-dupes — e.g. VOID1's crossing partitions share a
+    //    corner column) but CATCHES a genuine conflict where one cell ends up
+    //    with two purposes (e.g. both lethal and stop).
+    const s = createWorld(worldOptionsFor(level, { seed: 5 }));
+    const assertDisjoint = (p, q, label) => {
+      for (const c of p)
+        assert.ok(!q.has(c),
+          `${level.id}: wall cell ${c} (x${idxX(a, c)},y${idxY(a, c)},z${idxZ(a, c)}) is ${label}`);
+    };
+    assertDisjoint(s.lethalWalls, s.stopWalls, 'both lethal and stop');
+    assertDisjoint(s.lethalWalls, s.safeWalls, 'both lethal and safe');
+    assertDisjoint(s.stopWalls, s.safeWalls, 'both stop and safe');
+  }
+
+  // TUT2's body is documented as a CLOSED rectangular loop — the wrap
+  // (last cell adjacent to first) must hold too.
+  const b = TUT2.body;
+  const wrapDist = Math.abs(keyX(b[0]) - keyX(b[b.length - 1]))
+    + Math.abs(keyY(b[0]) - keyY(b[b.length - 1]))
+    + Math.abs(keyZ(b[0]) - keyZ(b[b.length - 1]));
+  assert.equal(wrapDist, 1, 'tut2: loop body is not closed (first/last not adjacent)');
+});
