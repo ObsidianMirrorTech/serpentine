@@ -87,31 +87,22 @@ test('explicit crystals: createWorld places them deterministically', () => {
   }
 });
 
-test('reachCrystal goal: head in the crystal cell wins, elsewhere does not', () => {
-  // Goal crystal directly ahead of the spawn: one step wins. TUT1 is a walled
-  // room now, so the crystal sits inside it (explicit spawn x=10, crystal x=11).
-  const s = createWorld({
-    seed: 7,
-    arena: TUT1.arena,
-    zones: TUT1.zones,
-    spawn: { x: 10, y: 7, z: 10 },
-    crystals: [{ x: 11, y: 7, z: 10 }],
+test('invalid goal shapes throw at world creation (asset-role separation)', () => {
+  const base = { seed: 7, arena: TUT1.arena, zones: TUT1.zones };
+  // reachCrystal is gone — crystals are hazards, shards are goals.
+  assert.throws(() => createWorld({
+    ...base, spawn: { x: 10, y: 7, z: 10 }, crystals: [{ x: 11, y: 7, z: 10 }],
     goal: { type: 'reachCrystal', x: 11, y: 7, z: 10, via: 'clear' },
-  });
-  step(s); // head 10 -> 11 enters the crystal cell
-  assert.ok(s.won, 'reaching the crystal must win');
-  assert.equal(s.won.via, 'clear');
-
-  // A crystal far away never wins.
-  const s2 = createWorld({
-    seed: 7,
-    arena: TUT1.arena,
-    zones: TUT1.zones,
-    crystals: [{ x: 2, y: 3, z: 4 }],
-    goal: { type: 'reachCrystal', x: 2, y: 3, z: 4, via: 'clear' },
-  });
-  for (let i = 0; i < 5; i++) step(s2);
-  assert.ok(!s2.won);
+  }), RangeError);
+  // collect must name its kind (no implicit 'shard' default).
+  assert.throws(() => createWorld({ ...base, goal: { type: 'collect', via: 'clear' } }), RangeError);
+  // unknown goal type.
+  assert.throws(() => createWorld({ ...base, goal: { type: 'fly', via: 'clear' } }), RangeError);
+  // an invalid sub-goal inside allOf is caught by the tree walk.
+  assert.throws(() => createWorld({
+    ...base,
+    goal: { allOf: [{ type: 'eat', zone: 'roomA', count: 1 }, { type: 'reachCrystal', x: 1, y: 1, z: 1 }], via: 'clear' },
+  }), RangeError);
 });
 
 test('LEVEL2 architecture is consistent (walls + door partition the wall plane)', () => {

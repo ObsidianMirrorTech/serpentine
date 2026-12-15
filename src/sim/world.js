@@ -105,6 +105,7 @@ export function createWorld(options = {}) {
   const keys = options.keys ?? [];
   const items = options.items ?? [];
   const goal = options.goal ?? null;
+  if (goal) validateGoal(goal); // fail-fast: invalid goal shapes throw here, not mid-replay
   const spawn = options.spawn ?? null;
 
   // Wall panels + per-cell hazard resolution, ONCE here (per-block zone >
@@ -699,14 +700,7 @@ function stepSnake(state, events) {
       }
     }
     if (hitsCrystal) {
-      // The reachCrystal goal cell holds a goal-beacon crystal: safe to enter
-      // (the goal fires this tick via goalMet). Not food, not a hazard — it
-      // never kills, so the goal is always reachable regardless of ring phase.
-      const isGoalCrystal = state.goal?.type === 'reachCrystal' &&
-        idxOf(state.arena, state.goal.x, state.goal.y, state.goal.z) === nidx;
-      if (isGoalCrystal) {
-        // Pass through: no kill, no feed, no shatter.
-      } else if (phase) {
+      if (phase) {
         // Ring phase: the crystal is FEED, not a hazard. Eating it works like
         // fruit (grow 1, combo chain, starve clock reset) but is worth
         // golden-fruit points — the risk of threading the field pays off.
@@ -884,15 +878,33 @@ function evalGoal(state, events) {
 }
 
 /**
+ * Validate a goal descriptor tree at world creation (fail-fast, asset-role
+ * separation). Unknown goal types and collect goals without an explicit kind
+ * throw RangeError here — before any tick runs. Crystals are hazards and
+ * shards are goals; a goal must say exactly what it collects. anyOf/allOf
+ * recurse into their sub-goals.
+ */
+function validateGoal(goal) {
+  if (!goal) return;
+  if (goal.anyOf) { for (const g of goal.anyOf) validateGoal(g); return; }
+  if (goal.allOf) { for (const g of goal.allOf) validateGoal(g); return; }
+  if (goal.type === 'eat' || goal.type === 'reach') return;
+  if (goal.type === 'collect') {
+    if (!goal.kind) throw new RangeError('collect goal requires an explicit kind (asset-role separation)');
+    return;
+  }
+  throw new RangeError(`unknown goal type '${goal.type}' (goals must be eat/reach/collect or anyOf/allOf)`);
+}
+
+/**
  * Goal predicates. Supported shapes:
  *  - {type:'eat', zone, count, via}   eat `count` fruit grown in `zone`
  *  - {type:'reach', zone, via}        bring the head into `zone`
  *  - {type:'collect', kind, count, via}  eat `count` pickups of `kind`
- *  - {type:'reachCrystal', x, y, z, via} bring the head into the crystal cell
  *  - {anyOf:[...goals], via}          first sub-goal to complete wins
  *  - {allOf:[...goals], via}          every sub-goal must complete (AND)
- * Returns the `via` tag when met, else null. Unknown shapes never complete
- * (fail-safe rather than accidental win).
+ * Returns the `via` tag when met, else null. Invalid shapes (unknown type,
+ * collect without an explicit kind) throw at world creation via validateGoal.
  */
 function goalMet(state, goal) {
   if (!goal) return null;
@@ -919,17 +931,9 @@ function goalMet(state, goal) {
     return zone && zone.name === goal.zone ? (goal.via ?? 'clear') : null;
   }
   if (goal.type === 'collect') {
-    const kind = goal.kind ?? 'shard';
+    const kind = goal.kind; // validateGoal guarantees an explicit kind at creation
     const need = goal.count ?? 1;
     return (state.collected[kind] ?? 0) >= need ? (goal.via ?? 'clear') : null;
-  }
-  if (goal.type === 'reachCrystal') {
-    // Win when the head enters the crystal cell at (x,y,z). During ring phase
-    // the crystal is feed (consumed, scored); outside it the cell is lethal —
-    // either way the goal fires the moment the head is there.
-    const idx = idxOf(state.arena, goal.x, goal.y, goal.z);
-    const hk = state.body[0];
-    return idxOf(state.arena, keyX(hk), keyY(hk), keyZ(hk)) === idx ? (goal.via ?? 'clear') : null;
   }
   return null;
 }
