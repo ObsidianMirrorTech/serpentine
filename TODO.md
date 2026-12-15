@@ -673,5 +673,33 @@ drift. ◀ ▶ cycle buttons unchanged (same selection path, same 13 states).
 New test: every track has a unique, non-empty full name (7/7 music green).
 
 
+## Tutorial polish — asset folders + steering consistency  [DONE — 2026-12-15]
+
+Finishes the tutorial-polish plan (items 0–5 landed earlier: TUT1–TUT6 geometry
+defects, sealed/enclosed rooms, exit shards, `allOf` goal, `validateGoal`
+fail-fast, `reachCrystal` removal, TUT6 vault east-face cap).
+
+- [x] **Item 6 — per-entity asset folders (full isolation).** Each entity now
+      lives in `src/defs/<entity>/` — `def.js` (metadata, `export const def`)
+      plus optional `art.js` (`itemArt` / `archColor`). 15 entity folders.
+      `tools/gen-registry.mjs` scans the folders and assembles `index.js`
+      (`ENTITY_DEFS` + `ITEM_ART` + `ARCH_COLORS` + `ENCY_CATEGORIES`).
+      `src/view/item-art.js` is now the drawing engine only — zero entity data,
+      no `defs/` → `view/` inversion; shared canvas helpers moved to
+      `src/defs/_primitives.js`. Browser-verified: encyclopedia renders every
+      category (PICKUPS over 2 pages + live preview, PROGRESSION), 9/9 item
+      kinds, no console errors.
+- [x] **Item 7 — steering/turning consistency.** `applyHeading` / `applyIntent`
+      now validate and resolve against the *projected* heading (the `turnBuffer`
+      tail, else `state.dir`) instead of `state.dir` — fixes the dropped U-turn
+      2nd quarter and chained S-curve turns. Buffer overflow now *replaces the
+      last queued turn* (re-validated against the new tail) instead of dropping
+      the press. `TURN_BUFFER_MAX` 2 → 3. Keyboard direction keys pass through
+      OS auto-repeat; the touch d-pad gains hold-to-rotate (190 ms repeat while
+      held). `turnBuffer` is already hashed in `hashState`, so all of it is
+      replay-safe by construction. 5 new world tests (U-turn, S-curve,
+      empty-buffer reversal, replace-last cap, applyIntent chaining). Full suite
+      171/171, `npm run check` green.
+
 ## Open questions
 (none — all resolved; caps deferred by design)
