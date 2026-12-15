@@ -1,5 +1,5 @@
 /**
- * Item art: the SINGLE SOURCE OF TRUTH for how pickups and objects look.
+ * Item art ENGINE: draws pickups and objects from per-entity art data.
  *
  * Each kind has one spec: a color, a glow, and a 3D shape recipe.
  * Two renderers consume the same spec:
@@ -11,67 +11,20 @@
  *     flat-shaded to mimic the arena's LIT shader. The icon IS the game
  *     asset — it cannot drift from gameplay.
  *
- * Adding a new pickup = adding one entry here. Both renderers pick it up.
+ * Entity art data lives in each entity's own folder (src/defs/<entity>/art.js)
+ * and is assembled into ITEM_ART / ARCH_COLORS by the registry generator.
+ * Adding a new pickup = adding the entity folder + running the generator.
  * @module view/item-art
  */
 
 import { MeshBuilder } from '../gl/glutil.js';
+import { ITEM_ART } from '../defs/index.js';
 
-// --- 2D silhouettes (unit space, y-up, roughly within [-1, 1]) ------------
-
-/** Diamond gem (fruit / golden fruit). */
-const DIAMOND = [[0, 1], [0.72, 0], [0, -1], [-0.72, 0]];
-/** Tall thin diamond (Exit Shard beacon). */
-const SHARD = [[0, 1.25], [0.34, 0], [0, -1.25], [-0.34, 0]];
-/** Equilateral-ish triangle (prism). */
-const TRIANGLE = [[0, 1], [-0.87, -0.55], [0.87, -0.55]];
-
-/** Regular n-gon (used for the key's bow). */
-function ngon(cx, cy, r, n = 8) {
-  const pts = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + Math.PI / 8;
-    pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
-  }
-  return pts;
-}
-
-/** Old-school key silhouette: bow + shaft + two teeth (multi-polygon). */
-const KEY_POLYS = [
-  ngon(0, 0.55, 0.4),                                  // bow
-  [[-0.09, -0.95], [0.09, -0.95], [0.09, 0.3], [-0.09, 0.3]], // shaft
-  [[0.09, -0.88], [0.45, -0.88], [0.45, -0.64], [0.09, -0.64]], // tooth 1
-  [[0.09, -0.52], [0.36, -0.52], [0.36, -0.3], [0.09, -0.3]],  // tooth 2
-];
-
-// --- The catalogue -----------------------------------------------------------
-
-/**
- * @typedef {Object} ItemArt
- * @property {number[]} color rgb in [0,1]
- * @property {number} glow emissive strength
- * @property {{type:'extrude', polys:number[][][], depth:number, spin?:number}
- *          |{type:'torus'} |{type:'sphere'} |{type:'spiky', points:number}} shape
- */
-
-/** @type {Object<string, ItemArt>} */
-export const ITEM_ART = {
-  fruit: { color: [1.0, 0.3, 0.35], glow: 0.9, shape: { type: 'extrude', polys: [DIAMOND], depth: 0.55 } },
-  golden: { color: [1.0, 0.85, 0.25], glow: 1.0, shape: { type: 'extrude', polys: [DIAMOND], depth: 0.55 } },
-  prism: { color: [1.0, 0.5, 0.9], glow: 0.9, shape: { type: 'extrude', polys: [TRIANGLE], depth: 0.5 } },
-  chill: { color: [0.45, 0.6, 1.0], glow: 0.8, shape: { type: 'sphere' } },
-  ring: { color: [0.3, 0.9, 1.0], glow: 0.9, shape: { type: 'torus' } },
-  key: { color: [1.0, 0.75, 0.2], glow: 0.9, shape: { type: 'extrude', polys: KEY_POLYS, depth: 0.28 } },
-  shard: { color: [0.62, 0.95, 1.0], glow: 1.0, shape: { type: 'extrude', polys: [SHARD], depth: 0.4, spin: 2.2 } },
-  item: { color: [0.45, 1.0, 0.6], glow: 0.9, shape: { type: 'torus' } },
-  crystal: { color: [0.75, 0.45, 1.0], glow: 0.5, shape: { type: 'spiky', points: 5 } },
-};
-
-/** Interior architecture colors (shared by renderer + encyclopedia). */
-export const ARCH_COLORS = {
-  door: [1.0, 0.72, 0.18],
-  wall: [0.38, 0.44, 0.56],
-};
+// The art tables are assembled by the registry generator (tools/gen-registry.mjs)
+// from each entity's own folder (src/defs/<entity>/art.js). This module is the
+// drawing ENGINE — no entity data lives here. The re-export keeps a single
+// import site for consumers (arena, scene, encyclopedia).
+export { ITEM_ART, ARCH_COLORS } from '../defs/index.js';
 
 // --- 2D renderer (encyclopedia) ------------------------------------------------
 

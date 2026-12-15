@@ -13,9 +13,9 @@ Work log / phase history lives in **`TODO.md`** — read it for current state.
 |---|---|---|
 | `src/sim/` | Pure game logic: `world.js` (state, collision, goals), `arena.js` (torus dims + idx helpers), `walls.js` (2D wall panels + safe/stop/kill resolution), `levels.js` (level descriptors + realm grouping), `zones.js`, `bfs.js`, `autopilot.js`, `replay.js`, `rng.js`, `constants.js`, `seams.js` | import anything from `view/`, `ui/`, `gl/`, DOM, or `localStorage` |
 | `src/gl/` | WebGL plumbing: `frame.js` (TravelFrame), `camera.js` (PathCamera), `shaders.js`, `math3d.js`, `glutil.js` | mutate sim state |
-| `src/view/` | Rendering: `scene.js` (frame driver target), `arena.js` (geometry builders), `snake-body.js`, `item-art.js` (shared item art), `ghost.js` (occlusion ghosting kernel), `shell.js` (shell proximity wire-grid), `particles.js` | touch sim state (read-only ok) |
+| `src/view/` | Rendering: `scene.js` (frame driver target), `arena.js` (geometry builders), `snake-body.js`, `item-art.js` (item art ENGINE — draws from per-entity art data), `ghost.js` (occlusion ghosting kernel), `shell.js` (shell proximity wire-grid), `particles.js` | touch sim state (read-only ok) |
 | `src/ui/` | DOM overlays: `main.js`-facing `overlays.js`, `hud.js`, `controls.js`, `encyclopedia.js` | import sim internals beyond public API |
-| `src/defs/` | Entity registry: one file per entity + `_preview.js` helpers. `index.js` is **generated** — never hand-edit | hand-edit `index.js` (run the generator instead) |
+| `src/defs/` | Entity registry: **one folder per entity** (`<entity>/def.js` + optional `<entity>/art.js`) + shared `_preview.js`/`_primitives.js` helpers. `index.js` is **generated** (assembles `ENTITY_DEFS` + `ITEM_ART` + `ARCH_COLORS`) — never hand-edit | hand-edit `index.js` (run the generator instead); entity data outside the entity's folder |
 | `src/audio/` | `synth.js` (WebAudio synth), `music.js` (procedural 12-track music engine + lookahead scheduler) | — |
 | `src/progress.js` | Shell-side localStorage persistence (`serpentine.progress`) | be imported by sim |
 | `src/main.js` | The **shell**: phases (attract/countdown/playing/paused/gameover/levelclear), menus, settings, HUD wiring | put game rules here |
@@ -60,13 +60,15 @@ menus, scoring, persistence. The sim owns everything that must be replay-determi
    enters the behind-and-above wedge (panel-level hysteresis); contact
    protection stays per-cell; the per-cell wedge remains the fallback for
    panel-less geometry. This kills the ragged per-cube cutouts on side walls.
-6. **Registry mirrors tuning, never owns it.** `src/defs/*` read
+6. **Registry mirrors tuning, never owns it.** `src/defs/*/def.js` read
    `PICKUP_TUNING`/`TUNING` for display stats; sim exports stay untouched. After
-   adding an entity def, run `node tools/gen-registry.mjs`.
-7. **Shared art = single source of truth.** Item appearance comes from
-   `src/view/item-art.js` (`ITEM_ART`, `drawItemIcon`, `buildItemMesh`). The
-   encyclopedia and 3D meshes both derive from it. Unknown pickup kinds warn once
-   and fall back to fruit color.
+   adding an entity folder, run `node tools/gen-registry.mjs`.
+7. **Entity art lives in the entity's folder.** Each entity's appearance data is
+   `src/defs/<entity>/art.js` (`itemArt` for pickups, `archColor` for interior
+   architecture); the generated `index.js` assembles `ITEM_ART`/`ARCH_COLORS`.
+   `src/view/item-art.js` is the drawing ENGINE (`drawItemIcon`,
+   `buildItemMesh`) and re-exports the tables — encyclopedia and 3D meshes both
+   derive from it. Unknown pickup kinds warn once and fall back to fruit color.
 8. **Split-pool currency.** Global score is the derived sum of per-level bests
    (never stored separately); credits are a separate pool. Score banks only on
    level completion (`state.won`) — dying discards the run's points. Credits are
@@ -174,7 +176,7 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
 - RESTART PROGRESS lives inside Settings (two-step confirm, not `window.confirm`).
 - Encyclopedia: grouped by display fit, live-animated previews, arrow pagination
   (‹ ›), never scrolls (auto-fits viewport).
-- Entity registry: one file per entity in `src/defs/` + generator script
+- Entity registry: one folder per entity in `src/defs/` (def.js + optional art.js) + generator script
   (zero-touch automation). Registry mirrors tuning (safer, smaller blast radius).
 - Level select is **paged by realm** (`REALMS` in `levels.js`), encyclopedia-style:
   one realm per page with ‹ › arrows + a page counter, opening on the Tutorial
