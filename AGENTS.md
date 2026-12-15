@@ -168,6 +168,12 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
 - **Spawning is zone-driven** (lottery burned 2026-12-10): a kind appears only if a zone
   declares it; stock is charged to the kind-matching zone (`zoneAtKind`); the tutorial
   realm is fruit-only. `PICKUP_TUNING` holds `{score, grow}` only — spawn rules live on zones.
+- **Walls bump, doors gate; only pillars kill** (locked 2026-12-15 playtest directive):
+  room/vault walls are `hazard:'stop'` (bump+pin, never kill); closed doors bump+pin like
+  stop walls in every mode and never spend the shield. The only KILL walls in the tutorial
+  are TUT5's pillars. TUT5/TUT6 are sealed `buildTutRoom` enclosures (floor+ceiling — no
+  flying out, no bounds deaths); TUT6's arena room (inset 0) caps the vault east side, so
+  the door is the only way in under every mode, wrap included.
 
 **UI/UX**
 - Main menu is a vertical stack, controller/keyboard-friendly, **no PLAY button**

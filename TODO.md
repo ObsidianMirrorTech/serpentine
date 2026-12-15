@@ -700,6 +700,20 @@ fail-fast, `reachCrystal` removal, TUT6 vault east-face cap).
       replay-safe by construction. 5 new world tests (U-turn, S-curve,
       empty-buffer reversal, replace-last cap, applyIntent chaining). Full suite
       171/171, `npm run check` green.
+- [x] **Playtest fixes 2026-12-15** (user feedback: "closed room around slow waters and
+      the vault; walls aren't meant to be killing besides the pillars") — TUT5 (Slow
+      Waters) and TUT6 (The Vault) now sit inside sealed `buildTutRoom` enclosures
+      (floor + ceiling + 4 sides — no flying out, no accidental bounds deaths). Lethality
+      rebalanced: room/vault walls are `hazard:'stop'` (bump+pin); closed doors bump+pin
+      like stop walls in every mode and never spend the shield (`world.js` step: `hitsDoor`
+      short-circuits before `consumeShield`); the only KILL walls left in the tutorial are
+      TUT5's 8 pillars (trimmed to the room interior, y 1..12). TUT6's arena room (inset 0)
+      caps the vault east side — sealed under wrap too, door the only way in; the separate
+      east-face panel is gone. Geometry trimmed so every cell keeps exactly one owner
+      (pillars/vault walls y 1..a.y-2; room floor/ceiling own the boundary planes). Spawn/
+      key/shard/fruit-zone positions moved inside the new rooms; 4 door tests + LEVEL2 flow
+      test updated to bump+pin semantics; new TUT5/TUT6 sealed-room + lethality test. Full
+      suite 172/172, `npm run check` green.
 
 ## Open questions
 (none — all resolved; caps deferred by design)

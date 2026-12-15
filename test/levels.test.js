@@ -254,11 +254,11 @@ test('goal events are replay-safe (hash matches a live run)', () => {
 
 test('LEVEL2 flow: closed door blocks, key opens, shard collection wins', () => {
   const opts = worldOptionsFor(LEVEL2, { seed: 13 });
-  // Closed door: driving straight into the gate is lethal.
+  // Closed door: driving straight into the gate bumps+pins — never lethal.
   const s = createWorld(opts);
-  for (let i = 0; i < 20 && !s.dead; i++) step(s);
-  assert.ok(s.dead);
-  assert.equal(s.deathCause, 'door');
+  for (let i = 0; i < 20; i++) step(s);
+  assert.ok(!s.dead, 'closed door must never kill');
+  assert.equal(s.pinned, true);
 
   // Open the gate manually: the snake walks through and wins by collecting
   // the Exit Shard deep in room B.
@@ -319,6 +319,27 @@ test('TUT6 vault is sealed: the shard is reachable only through the door', () =>
   };
   assert.ok(!flood(true).has(shardIdx), 'shard must be unreachable with the door closed');
   assert.ok(flood(false).has(shardIdx), 'shard must be reachable with the door open');
+});
+
+test('TUT5/TUT6: sealed rooms; only TUT5 pillars are lethal', () => {
+  for (const [lvl, lethalPillars] of [[TUT5, true], [TUT6, false]]) {
+    // Sealed: floor (y=0) AND ceiling (y=a.y-1) panels exist — no flying out.
+    let hasFloor = false, hasCeil = false;
+    for (const g of lvl.walls) {
+      for (const c of g.cells) {
+        const y = idxY(lvl.arena, c);
+        if (y === 0) hasFloor = true;
+        if (y === lvl.arena.y - 1) hasCeil = true;
+      }
+    }
+    assert.ok(hasFloor, `${lvl.id}: floor panel missing`);
+    assert.ok(hasCeil, `${lvl.id}: ceiling panel missing`);
+    // Lethality: TUT5 = the 8 pillars only; TUT6 = nothing kills.
+    let lethal = 0;
+    for (const g of lvl.walls) if (g.hazard === 'kill') lethal += g.cells.length;
+    if (lethalPillars) assert.equal(lethal, 8 * (lvl.arena.y - 2), `${lvl.id}: pillar lethal cells`);
+    else assert.equal(lethal, 0, `${lvl.id}: nothing may kill here`);
+  }
 });
 
 test('TUT6 vault stays sealed under torus wrap (east face walled, door the only way in)', () => {

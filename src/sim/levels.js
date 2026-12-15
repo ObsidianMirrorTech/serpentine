@@ -178,14 +178,16 @@ function buildTutCurtain(a, x, roomD = 0) {
   return cells;
 }
 
-/** Full-height KILL pillars at (x,z) spots: lethal obstacles that motivate a
- *  careful weave (one touch ends the run). One planar group per pillar
- *  (shared x). Arena is a REQUIRED arg — no default: a forgotten arg would
- *  silently build pillars at the wrong arena dims. */
+/** KILL pillars at (x,z) spots: lethal obstacles that motivate a careful
+ *  weave (one touch ends the run). One planar group per pillar (shared x).
+ *  Trimmed to the room interior cross-section (y 1..a.y-2) so the
+ *  buildTutRoom floor/ceiling panels own the boundary planes — every cell
+ *  keeps exactly one owner. Arena is a REQUIRED arg — no default: a forgotten
+ *  arg would silently build pillars at the wrong arena dims. */
 function buildTutPillarWalls(positions, a) {
   return positions.map(([px, pz]) => {
     const cells = [];
-    for (let y = 0; y < a.y; y++) cells.push(idxOf(a, px, y, pz));
+    for (let y = 1; y < a.y - 1; y++) cells.push(idxOf(a, px, y, pz));
     return { cells: Int32Array.from(cells), axis: 'x', hazard: 'kill' };
   });
 }
@@ -443,33 +445,43 @@ export const TUT4 = Object.freeze({
 });
 
 /**
- * T5 — Slow Waters: a staggered pillar SLALOM across a wide chamber (24 x 14
- * x 22) — no full partition anywhere. The pillars are KILL walls: one touch
- * ends the run, which is the motivation to slow down and weave carefully. The
- * chill berry slows the snake for the weave; the exit shard waits far away.
+ * T5 — Slow Waters: a staggered pillar SLALOM inside a SEALED ROOM (24 x 14
+ * x 22 arena, inset-4 buildTutRoom enclosure — no flying out, no boundary
+ * deaths). The pillars are the ONLY KILL walls in the room: one touch ends
+ * the run, which is the motivation to slow down and weave carefully. The room
+ * itself is stop walls. The chill berry slows the snake for the weave; the
+ * exit shard waits far away.
  */
 export const TUT5 = Object.freeze({
   id: 'tut5',
   name: 'Slow Waters',
   realm: 'tutorial',
   arena: TUT5_ARENA,
-  zones: Object.freeze([fruitZone(TUT5_ARENA)]),
+  // Fruit clipped to the room interior (walls x=4/x=19, z=4/z=17, floor y=0,
+  // ceiling y=13); inset 1 keeps spawns off the panels — same pattern as TUT3.
+  zones: Object.freeze([makeZone({ name: 'arena', kind: 'fruit', x0: 5, y0: 1, z0: 5, x1: 18, y1: 12, z1: 16, inset: 1, concurrent: 3, stock: Infinity })]),
   doors: [],
-  // Staggered pillar field: alternating z offsets force a weave from spawn to
-  // the far shard. Each pillar is lethal — one touch ends the run.
-  walls: Object.freeze(buildTutPillarWalls(
-    [[9, 6], [9, 15], [12, 9], [12, 17], [15, 6], [15, 12], [18, 9], [18, 15]],
-    TUT5_ARENA,
-  )),
+  // Sealed room + staggered pillar field: alternating z offsets force a weave
+  // from spawn to the far shard. Only the pillars are lethal — one touch ends
+  // the run; the room is stop walls. Pillars trimmed to the room interior
+  // (y 1..12) so the floor/ceiling panels own the boundary planes.
+  walls: Object.freeze([
+    ...buildTutRoom(TUT5_ARENA, 4),
+    ...buildTutPillarWalls(
+      [[9, 6], [9, 15], [12, 9], [12, 16], [15, 6], [15, 12], [18, 9], [18, 15]],
+      TUT5_ARENA,
+    ),
+  ]),
   keys: [],
   items: [],
-  shards: Object.freeze([{ x: 21, y: 7, z: 16 }]),
+  shards: Object.freeze([{ x: 17, y: 7, z: 16 }]),
   crystals: Object.freeze([]),
   // Chill berry just ahead of the spawn: slows the snake for precise pillar
   // navigation (the "slow waters" lesson).
-  pickups: Object.freeze([{ kind: 'chill', x: 6, y: 7, z: 11 }]),
-  // Explicit spawn: head at (4,7,11), chill berry directly ahead.
-  spawn: Object.freeze({ x: 4, y: 7, z: 11 }),
+  pickups: Object.freeze([{ kind: 'chill', x: 12, y: 7, z: 11 }]),
+  // Explicit spawn: head at (10,7,11) — the 5-cell body trails to x=5..9,
+  // inside the room; chill berry two cells ahead.
+  spawn: Object.freeze({ x: 10, y: 7, z: 11 }),
   goal: Object.freeze({ type: 'collect', kind: 'shard', via: 'clear' }),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut6', reward: Object.freeze({ credits: 40 }) }),
@@ -477,9 +489,12 @@ export const TUT5 = Object.freeze({
 });
 
 /**
- * T6 — The Vault: key + door + shard (the gate concept, tutorial scale). A
- * SMALL SOLID kill-walled box (18 x 12 x 18 arena) in the far corner — the
- * side walls run to the arena boundary, so the door is the only way in.
+ * T6 — The Vault: key + door + shard (the gate concept, tutorial scale). The
+ * whole arena is a SEALED stop-walled room (buildTutRoom inset 0), and the
+ * vault is a sealed sub-room inside it: west wall x=12 with the door hole,
+ * side walls z=6/z=12, trimmed to y 1..10 so the room floor/ceiling own the
+ * boundary planes. The arena's own x=17 plane caps the east side — sealed in
+ * every mode, wrap included. Nothing in this level kills.
  */
 export const TUT6 = Object.freeze({
   id: 'tut6',
@@ -490,15 +505,16 @@ export const TUT6 = Object.freeze({
     makeZone({ name: 'roomA', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 11, y1: 11, z1: 17, inset: 1, concurrent: 3, stock: 8 }),
     makeZone({ name: 'roomB', kind: 'fruit', x0: 13, y0: 0, z0: 0, x1: 17, y1: 11, z1: 17, inset: 1, concurrent: 3, stock: 8 }),
   ]),
-  walls: Object.freeze([buildVaultWall(TUT6_ARENA), ...buildVaultSideWalls(TUT6_ARENA)]),
+  walls: Object.freeze([...buildTutRoom(TUT6_ARENA, 0), buildVaultWall(TUT6_ARENA), ...buildVaultSideWalls(TUT6_ARENA)]),
   doors: Object.freeze([{ id: 'vault', cells: Int32Array.from(buildVaultDoor(TUT6_ARENA)) }]),
   keys: Object.freeze([{ keyId: 'vault', x: 2, y: 6, z: 15 }]),
   items: [],
   shards: Object.freeze([{ x: 15, y: 6, z: 9 }]),
   crystals: [],
-  // Explicit spawn: head at (4,6,9); the key waits in the far corner (2,6,15)
-  // — a deliberate detour, not an instant pickup.
-  spawn: Object.freeze({ x: 4, y: 6, z: 9 }),
+  // Explicit spawn: head at (6,6,9) — the body trails to x=1..5, clear of the
+  // x=0 room wall. The key waits in the far corner (2,6,15) — a deliberate
+  // detour, not an instant pickup.
+  spawn: Object.freeze({ x: 6, y: 6, z: 9 }),
   goal: Object.freeze({ type: 'collect', kind: 'shard', via: 'collect' }),
   outcomes: Object.freeze({
     collect: Object.freeze({ nextLevel: 'void1', reward: Object.freeze({ credits: 60 }) }),
@@ -541,10 +557,11 @@ export const VOID1 = Object.freeze({
  * all cells share one coordinate on the declared axis — so a 3D box is split
  * into its four sides PLUS ceiling and floor). The four vertical walls own
  * the perimeter; the ceiling (y=a.y-1) and floor (y=0) close the interior
- * footprint (x=d+1..x1-1, z=d+1..z1-1) so no cell is owned twice. Inset 4
- * keeps a 4-cell void between wall and shell so the proximity wire-grid
- * (SHELL_PROX=3) never renders across the room. Returns an array of
- * wall-group descriptors; spread into `walls`.
+ * footprint (x=d+1..x1-1, z=d+1..z1-1) so no cell is owned twice. Inset d
+ * keeps a d-cell void between wall and shell so the proximity wire-grid
+ * (SHELL_PROX=3) stays dormant; d=0 walls the arena boundary itself (TUT6's
+ * vault level). Returns an array of wall-group descriptors; spread into
+ * `walls`.
  */
 function buildTutRoom(a, d) {
   const x1 = a.x - 1 - d, z1 = a.z - 1 - d;
@@ -586,37 +603,37 @@ function buildTutRoom(a, d) {
 
 /**
  * The vault's dividing wall: the x=12 plane, z 6..12, minus the door hole —
- * the west face of a compact kill-walled room (the room's other faces are the
- * side walls + the arena boundary).
+ * the west face of the vault (the other faces are the side walls + the arena
+ * room's own planes). STOP walls (bump+pin, never kill; 2026-12-15 playtest
+ * directive). Trimmed to the room interior cross-section (y 1..a.y-2) so the
+ * floor/ceiling panels own the boundary planes — one owner per cell.
  */
 function buildVaultWall(a) {
   const cells = [];
   for (let z = 6; z <= 12; z++) {
-    for (let y = 0; y < a.y; y++) {
+    for (let y = 1; y < a.y - 1; y++) {
       const isDoor = y >= 4 && y <= 8 && z >= 8 && z <= 10;
       if (!isDoor) cells.push(idxOf(a, 12, y, z));
     }
   }
-  return { cells: Int32Array.from(cells), axis: 'x', hazard: 'kill' };
+  return { cells: Int32Array.from(cells), axis: 'x', hazard: 'stop' };
 }
 
-/** The vault's enclosing walls: z=6 and z=12 side planes (x 13..boundary) plus
- *  the east face capped at x=boundary (all kill). The sides run to the arena
- *  edge so there is no walk-around gap; the east face caps the vault against
- *  the arena boundary so the door is the ONLY entrance in every mode — without
- *  it the boundary plane WRAPS in wrapped mode and the snake slips straight
- *  into the vault, bypassing the door. */
+/** The vault's enclosing walls: z=6 and z=12 side planes (x 13..a.x-2), all
+ *  STOP (bump+pin, never kill; 2026-12-15 playtest directive), trimmed to
+ *  y 1..a.y-2 so the room floor/ceiling own the boundary planes. The arena
+ *  room's own x=a.x-1 plane (buildTutRoom inset 0) caps the east side, so the
+ *  vault is sealed in EVERY mode — wrap included — with the door the only way
+ *  in. No separate east face needed. */
 function buildVaultSideWalls(a) {
-  const panels = [6, 12].map((z) => ({
-    cells: zWallCells(a, z, 13, a.x - 1),
-    axis: 'z',
-    hazard: 'kill',
-  }));
-  const east = [];
-  for (let z = 7; z <= 11; z++) {
-    for (let y = 0; y < a.y; y++) east.push(idxOf(a, a.x - 1, y, z));
+  const panels = [];
+  for (const z of [6, 12]) {
+    const cells = [];
+    for (let x = 13; x <= a.x - 2; x++) {
+      for (let y = 1; y < a.y - 1; y++) cells.push(idxOf(a, x, y, z));
+    }
+    panels.push({ cells: Int32Array.from(cells), axis: 'z', hazard: 'stop' });
   }
-  panels.push({ cells: Int32Array.from(east), axis: 'x', hazard: 'kill' });
   return panels;
 }
 

@@ -764,16 +764,22 @@ function stepSnake(state, events) {
       // Stop walls (per-group/per-zone 'stop', legacy lethal:false) stop and
       // pin regardless of mode — no shield spent, no death. Safe walls never
       // reach here (solidAt excludes them).
+      // Closed doors are GATES, not hazards: they bump+pin like stop walls in
+      // every mode and never kill (2026-12-15 playtest directive). The shield
+      // is NOT spent on a door bump (short-circuits before consumeShield).
       const hitsStopWall = state.stopWalls.has(nidx);
+      const hitsDoor = closedDoorAt(state, nidx);
       if (state.pinned) {
         // Held against the architecture: silent until steered.
         moved = false;
-      } else if (hitsStopWall || state.mode === 'sandbox' || consumeShield(state, events, headKey)) {
+      } else if (hitsStopWall || hitsDoor || state.mode === 'sandbox' || consumeShield(state, events, headKey)) {
         moved = false;
         state.pinned = true;
         events.push({ type: 'bump', cell: headKey });
       } else {
-        kill(state, state.walls.has(nidx) ? 'wall' : 'door', headKey, events);
+        // Shieldless kill-wall contact in normal/wrapped mode: run over.
+        // Doors never reach here (handled above); sandbox never kills.
+        kill(state, 'wall', headKey, events);
         return true;
       }
     }

@@ -1,7 +1,8 @@
 /**
- * Phase 3 door/key system tests: closed-door lethality, sandbox bump +
- * pinned latch, ring-phase non-tunneling, key/door id matching (including
- * N-way), spawn guards, and replay determinism with doors + items.
+ * Phase 3 door/key system tests: closed-door non-lethality (bump+pin),
+ * sandbox bump + pinned latch, ring-phase non-tunneling, key/door id
+ * matching (including N-way), spawn guards, and replay determinism with
+ * doors + items.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,13 +23,14 @@ function placeKey(s, x, y, z, keyId) {
   return idx;
 }
 
-test('closed door kills in normal mode', () => {
+test('closed door bumps and pins in normal mode (never kills)', () => {
   const s = createWorld({ seed: 3, doors: [doorAt(21, 10, 15)] });
   step(s); // 19 -> 20
-  const ev = step(s); // 20 -> 21 (door)
-  assert.ok(s.dead);
-  assert.equal(s.deathCause, 'door');
-  assert.ok(ev.some((e) => e.type === 'death' && e.cause === 'door'));
+  const ev = step(s); // 20 -> 21 (door): bump + pin, no death
+  assert.ok(!s.dead);
+  assert.equal(s.pinned, true);
+  assert.ok(ev.some((e) => e.type === 'bump'));
+  assert.equal(keyX(s.body[0]), 20);
 });
 
 test('closed door bumps once in sandbox mode, then pins', () => {
@@ -55,8 +57,10 @@ test('ring phase does NOT tunnel through closed doors', () => {
   const s = createWorld({ seed: 3, doors: [doorAt(20, 10, 15)] });
   s.phaseTicks = 100; // ring active
   step(s);
-  assert.ok(s.dead, 'door must stay solid during ring phase');
-  assert.equal(s.deathCause, 'door');
+  // The door stays solid during the ring phase — but it pins, never kills.
+  assert.ok(!s.dead, 'door must stay solid during ring phase');
+  assert.equal(s.pinned, true);
+  assert.equal(keyX(s.body[0]), 19);
 });
 
 test('matching key opens the door and the snake passes', () => {
@@ -76,9 +80,10 @@ test('wrong key does NOT open the door', () => {
   placeKey(s, 20, 10, 15, 'other');
   step(s); // eat the wrong key
   assert.equal(s.openDoors.d1, false);
-  step(s); // slam into the still-closed door
-  assert.ok(s.dead);
-  assert.equal(s.deathCause, 'door');
+  step(s); // bump the still-closed door: pins, never kills
+  assert.equal(s.openDoors.d1, false);
+  assert.ok(!s.dead);
+  assert.equal(s.pinned, true);
 });
 
 test('N-way: a key opens only its own door', () => {
@@ -136,8 +141,9 @@ test('doors + items replay byte-identically', () => {
   const ev = useItem(s, 'shield');
   assert.ok(ev && ev.type === 'item');
   log.push({ t: s.tick, item: 'shield' });
-  const ev2 = step(s); // door hit absorbed by the shield -> pinned
-  assert.ok(ev2.some((e) => e.type === 'shield'));
+  const ev2 = step(s); // door bump -> pinned WITHOUT spending the shield
+  assert.ok(ev2.some((e) => e.type === 'bump'));
+  assert.ok(!ev2.some((e) => e.type === 'shield'), 'door bump must not spend the shield');
   assert.ok(!s.dead);
   assert.equal(s.pinned, true);
   // Pinned: further ticks are silent (single-collision rule), never fatal.
