@@ -36,7 +36,9 @@ export function attachControls(surface, handlers) {
     handlers.onAnyInput();
     const code = ev.code;
     if (KEYMAP[code] || code === 'Space' || code === 'Tab' || code.startsWith('Arrow')) ev.preventDefault();
-    if (ev.repeat) return;
+    // Direction keys pass auto-repeat through so holding a key turns
+    // continuously; action keys (pause/mute/camera/…) still fire once.
+    if (ev.repeat && !KEYMAP[code]) return;
     switch (code) {
       case 'Escape':
       case 'KeyP':
@@ -136,28 +138,62 @@ export function attachControls(surface, handlers) {
 }
 
 /** Virtual d-pad for touch devices: returns handlers bound to buttons.
- *  pointerdown fires onAction(action); pointerup/pointercancel fire
- *  onAction(action + '-release') so held actions (e.g. SLOW) un-latch. */
+ *  Direction buttons fire onIntent on pointerdown and re-fire while held
+ *  (hold-to-rotate); pointerup/cancel/leave stops. Action buttons fire
+ *  onAction(action) on pointerdown and onAction(action + '-release') on
+ *  pointerup/pointercancel so held actions (e.g. SLOW) un-latch. */
 export function attachTouchButtons(root, onIntent, onAction) {
   const buttons = root.querySelectorAll('[data-intent], [data-action]');
   const cleanups = [];
+  // Hold a direction button to rotate continuously: re-fire the intent at
+  // roughly tick cadence while held; pointerup/cancel/leave stops it.
+  const HOLD_MS = 190;
+  const holdTimers = new Map();
+  const stopHold = (btn) => {
+    const t = holdTimers.get(btn);
+    if (t !== undefined) {
+      clearInterval(t);
+      holdTimers.delete(btn);
+    }
+  };
+  const stopAll = () => {
+    for (const btn of [...holdTimers.keys()]) stopHold(btn);
+  };
   for (const btn of buttons) {
     const h = (ev) => {
       ev.preventDefault();
-      if (btn.dataset.intent) onIntent(btn.dataset.intent);
-      else if (btn.dataset.action) onAction(btn.dataset.action);
+      if (btn.dataset.intent) {
+        onIntent(btn.dataset.intent);
+        stopHold(btn);
+        holdTimers.set(btn, setInterval(() => onIntent(btn.dataset.intent), HOLD_MS));
+      } else if (btn.dataset.action) {
+        onAction(btn.dataset.action);
+      }
     };
     const hUp = () => {
+      stopHold(btn);
       if (btn.dataset.action) onAction(`${btn.dataset.action}-release`);
     };
+    const hLeave = () => stopHold(btn); // slide off = stop rotating
     btn.addEventListener('pointerdown', h);
     btn.addEventListener('pointerup', hUp);
     btn.addEventListener('pointercancel', hUp);
+    btn.addEventListener('pointerleave', hLeave);
     cleanups.push(() => {
+      stopHold(btn);
       btn.removeEventListener('pointerdown', h);
       btn.removeEventListener('pointerup', hUp);
       btn.removeEventListener('pointercancel', hUp);
+      btn.removeEventListener('pointerleave', hLeave);
     });
   }
+  // A release anywhere (finger slid off the button) ends any hold.
+  window.addEventListener('pointerup', stopAll);
+  window.addEventListener('pointercancel', stopAll);
+  cleanups.push(() => {
+    window.removeEventListener('pointerup', stopAll);
+    window.removeEventListener('pointercancel', stopAll);
+    stopAll();
+  });
   return () => cleanups.forEach((c) => c());
 }

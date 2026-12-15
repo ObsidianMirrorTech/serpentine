@@ -61,7 +61,7 @@ export const TUNING = Object.freeze({
   SLOWDOWN_DIV: 2,         // spacebar slowdown: snake acts every N ticks (1 = off)
   CRYSTAL_BASE_EVERY: 150, // ticks between crystal spawns at level 1
   CRYSTAL_MIN_EVERY: 60,
-  TURN_BUFFER_MAX: 2,
+  TURN_BUFFER_MAX: 3,         // queued turns the snake can pre-plan (replace-last on overflow)
   MAX_CRYSTALS: 140,
 });
 

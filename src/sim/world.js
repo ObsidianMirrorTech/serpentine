@@ -343,8 +343,31 @@ export function applyHeading(state, absDirIdx) {
     throw new RangeError(`applyHeading: direction index out of range: ${absDirIdx}`);
   }
   if (state.dead) return false;
-  if (absDirIdx === state.dir || absDirIdx === OPPOSITE[state.dir]) return false;
-  if (state.turnBuffer.length >= TUNING.TURN_BUFFER_MAX) return false;
+  // Validate against the PROJECTED heading — the queue tail (the direction
+  // the snake will actually hold when this turn is applied), or the current
+  // heading when the queue is empty. Buffered turns apply one per step, so
+  // the second quarter of a U-turn is legal relative to the first even
+  // though it would be a reversal against the current heading. Empty-buffer
+  // behaviour is unchanged: a single reversal / straight-ahead is rejected.
+  const ref = state.turnBuffer.length
+    ? state.turnBuffer[state.turnBuffer.length - 1]
+    : state.dir;
+  if (absDirIdx === ref || absDirIdx === OPPOSITE[ref]) return false;
+  if (state.turnBuffer.length >= TUNING.TURN_BUFFER_MAX) {
+    // Replace-last overflow: rather than dropping the press, replace the
+    // most-recent queued turn. Re-validate against the tail that remains
+    // after the swap so the incoming turn is always a legal 90° — never an
+    // accidental reversal. An illegal swap is rejected and the buffer is
+    // left intact. Deterministic, and hashState covers turnBuffer, so this
+    // is replay-safe by construction.
+    const refAfter =
+      state.turnBuffer.length > 1
+        ? state.turnBuffer[state.turnBuffer.length - 2]
+        : state.dir;
+    if (absDirIdx === refAfter || absDirIdx === OPPOSITE[refAfter]) return false;
+    state.turnBuffer[state.turnBuffer.length - 1] = absDirIdx;
+    return true;
+  }
   state.turnBuffer.push(absDirIdx);
   return true;
 }
@@ -360,7 +383,13 @@ export function applyHeading(state, absDirIdx) {
 export function applyIntent(state, intent) {
   if (state.dead) return false;
   if (!(intent in INTENT_INDEX)) return false;
-  return applyHeading(state, TURN[state.dir][INTENT_INDEX[intent]]);
+  // Resolve against the PROJECTED heading (queue tail, or current heading
+  // when empty) — the same reference applyHeading validates against — so
+  // chained relative turns chain correctly.
+  const ref = state.turnBuffer.length
+    ? state.turnBuffer[state.turnBuffer.length - 1]
+    : state.dir;
+  return applyHeading(state, TURN[ref][INTENT_INDEX[intent]]);
 }
 
 /**

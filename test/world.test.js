@@ -93,19 +93,27 @@ test('applyHeading queues absolute indices and enforces its fail-fast contract',
   // The buffer holds RAW absolute direction indices — relative names never
   // enter sim state (RC5 canonical interchange format).
   assert.deepEqual(s.turnBuffer, [legal]);
-  // Reversal and straight-ahead are rejected; the buffer is untouched.
-  assert.equal(applyHeading(s, d0), false);
-  assert.equal(applyHeading(s, OPPOSITE[d0]), false);
+  // Against the PROJECTED heading (the queued tail = `legal`), straight-ahead
+  // and reversal are rejected; the buffer is untouched.
+  assert.equal(applyHeading(s, legal), false);           // straight vs projected
+  assert.equal(applyHeading(s, OPPOSITE[legal]), false); // reversal vs projected
   assert.deepEqual(s.turnBuffer, [legal]);
+  // Turning back toward the CURRENT heading is a legal 90° from the projected
+  // one — the S-curve case the old stale-heading check wrongly rejected.
+  assert.equal(applyHeading(s, d0), true);
+  assert.deepEqual(s.turnBuffer, [legal, d0]);
   // Non-integer / out-of-range indices are programming errors → throw.
   assert.throws(() => applyHeading(s, 6), RangeError);
   assert.throws(() => applyHeading(s, -1), RangeError);
   assert.throws(() => applyHeading(s, 1.5), RangeError);
-  // Buffer cap is respected.
+  // Buffer cap is respected: length never exceeds TURN_BUFFER_MAX even when
+  // presses keep coming (replace-last swaps the tail instead of growing).
   const s2 = createWorld({ seed: 1234, mode: 'wrapped' });
-  let queued = 0;
-  for (let i = 0; i < DIRS.length; i++) if (applyHeading(s2, i)) queued++;
-  assert.equal(queued, TUNING.TURN_BUFFER_MAX);
+  for (let i = 0; i < DIRS.length; i++) applyHeading(s2, i);
+  assert.ok(
+    s2.turnBuffer.length >= 1 && s2.turnBuffer.length <= TUNING.TURN_BUFFER_MAX,
+    `turnBuffer length ${s2.turnBuffer.length} outside [1, ${TUNING.TURN_BUFFER_MAX}]`
+  );
 });
 
 test('applyIntent is a parse-only wrapper over applyHeading', () => {
@@ -115,6 +123,79 @@ test('applyIntent is a parse-only wrapper over applyHeading', () => {
   assert.equal(applyIntent(a, 'left'), applyHeading(b, abs));
   assert.deepEqual(a.turnBuffer, b.turnBuffer);
   assert.equal(applyIntent(a, 'bogus'), false); // unknown vocabulary rejected
+});
+
+test('applyHeading accepts the second quarter of a U-turn (projected heading)', () => {
+  const s = createWorld({ seed: 1234, mode: 'wrapped' });
+  const d0 = s.dir;
+  const left1 = TURN[d0][INTENT_INDEX['left']];
+  assert.equal(applyHeading(s, left1), true); // first quarter
+  // Second left turn: 180° from d0 — for a horizontal heading this is a
+  // reversal against the CURRENT heading, but a legal 90° from the PROJECTED
+  // one (the queued tail). The old stale-heading check rejected it.
+  const left2 = TURN[left1][INTENT_INDEX['left']];
+  assert.equal(applyHeading(s, left2), true);
+  assert.deepEqual(s.turnBuffer, [left1, left2]);
+});
+
+test('applyHeading accepts turning back toward the current heading (S-curve)', () => {
+  const s = createWorld({ seed: 1234, mode: 'wrapped' });
+  const d0 = s.dir;
+  const left1 = TURN[d0][INTENT_INDEX['left']];
+  assert.equal(applyHeading(s, left1), true);
+  // d0 is a legal 90° from the projected heading (left1) even though it
+  // equals the current heading — the old check rejected it as straight-ahead.
+  assert.equal(applyHeading(s, d0), true);
+  assert.deepEqual(s.turnBuffer, [left1, d0]);
+});
+
+test('applyHeading still rejects a true single reversal on an empty buffer', () => {
+  const s = createWorld({ seed: 1234, mode: 'wrapped' });
+  assert.equal(s.turnBuffer.length, 0);
+  assert.equal(applyHeading(s, OPPOSITE[s.dir]), false); // true reversal, empty buffer
+  assert.deepEqual(s.turnBuffer, []);
+});
+
+test('applyHeading replace-last overflow swaps the tail and never exceeds the cap', () => {
+  const s = createWorld({ seed: 1234, mode: 'wrapped' });
+  let ref = s.dir;
+  while (s.turnBuffer.length < TUNING.TURN_BUFFER_MAX) {
+    const next = TURN[ref][INTENT_INDEX['left']];
+    assert.equal(applyHeading(s, next), true);
+    ref = next;
+  }
+  assert.equal(s.turnBuffer.length, TUNING.TURN_BUFFER_MAX);
+  // With the buffer full, scan every absolute direction: an accepted press
+  // must swap the tail (length stays at the cap, content changes); a
+  // rejected press must leave the buffer untouched. The cap never grows.
+  let swaps = 0;
+  for (let i = 0; i < DIRS.length; i++) {
+    const snapshot = s.turnBuffer.slice();
+    const accepted = applyHeading(s, i);
+    assert.ok(s.turnBuffer.length <= TUNING.TURN_BUFFER_MAX, 'cap exceeded');
+    if (accepted) {
+      swaps++;
+      assert.equal(s.turnBuffer.length, TUNING.TURN_BUFFER_MAX);
+      assert.notDeepEqual(s.turnBuffer, snapshot);
+    } else {
+      assert.deepEqual(s.turnBuffer, snapshot);
+    }
+    s.turnBuffer = snapshot;
+  }
+  assert.ok(swaps >= 1, 'expected at least one legal replace-last swap');
+});
+
+test('applyIntent chains relative turns against the projected heading', () => {
+  const s = createWorld({ seed: 1234, mode: 'wrapped' });
+  const d0 = s.dir;
+  assert.equal(applyIntent(s, 'left'), true);
+  const afterFirst = s.turnBuffer.slice();
+  // The second 'left' resolves against the projected heading (the tail), so
+  // it chains to a genuine second turn instead of duplicating the first.
+  assert.equal(applyIntent(s, 'left'), true);
+  assert.equal(s.turnBuffer.length, 2);
+  assert.equal(s.turnBuffer[0], TURN[d0][INTENT_INDEX['left']]);
+  assert.equal(s.turnBuffer[1], TURN[afterFirst[0]][INTENT_INDEX['left']]);
 });
 
 test('levelOf scales with pickups eaten', () => {
