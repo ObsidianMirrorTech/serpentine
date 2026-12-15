@@ -478,3 +478,29 @@ test('TUT1/TUT2: room is fully enclosed — ceiling + floor seal the box', () =>
     assert.equal(total, 816, `${level.id}: expected 816 wall cells`);
   }
 });
+
+test('TUT3/TUT4: rooms enclosed; internal geometry trimmed to one owner', () => {
+  // TUT3: inset-4 room (1008 cells) + trimmed partition (14x10 - 9 hole = 131).
+  assert.equal(TUT3.walls.length, 7, 'tut3: expected 6 room groups + 1 partition');
+  let t3 = 0;
+  for (const g of TUT3.walls) t3 += g.cells.length;
+  assert.equal(t3, 1139, 'tut3: expected 1139 wall cells');
+  const part = TUT3.walls[6];
+  assert.equal(part.axis, 'x');
+  for (const c of part.cells) {
+    const y = idxY(TUT3.arena, c);
+    assert.ok(y >= 1 && y <= TUT3.arena.y - 2,
+      'tut3: partition must not own floor/ceiling cells');
+  }
+  // TUT4: inset-4 room only — the curtain is crystals, not walls.
+  assert.equal(TUT4.walls.length, 6, 'tut4: expected 6 room groups');
+  let t4 = 0;
+  for (const g of TUT4.walls) t4 += g.cells.length;
+  assert.equal(t4, 1104, 'tut4: expected 1104 wall cells');
+  // Curtain: interior cross-section 12 x 10 = 120 crystals + the goal crystal.
+  assert.equal(TUT4.crystals.length, 121, 'tut4: expected 120 curtain + 1 goal crystal');
+  for (const c of TUT4.crystals) {
+    if (c.x !== 16) continue; // the goal crystal sits beyond the curtain
+    assert.ok(c.y >= 1 && c.y <= 12, 'tut4: curtain must not own floor/ceiling cells');
+  }
+});

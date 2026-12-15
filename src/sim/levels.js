@@ -30,6 +30,10 @@ const TUT_ARENA = makeArena(20, 14, 20);
 /** T3 arena: taller + wider (22 x 16 x 20) — a distinct silhouette. */
 const TUT3_ARENA = makeArena(22, 16, 20);
 
+/** T4 arena: the curtain chamber (26 x 14 x 20) — the inset-4 room plus the
+ *  antechamber behind the curtain both fit with breathing room. */
+const TUT4_ARENA = makeArena(26, 14, 20);
+
 /** T5 arena: the wide fast chamber (24 x 14 x 22). */
 const TUT5_ARENA = makeArena(24, 14, 22);
 
@@ -55,14 +59,16 @@ const TUT_ROOM_ZONE = Object.freeze([
   }),
 ]);
 
-/** Fruit zone for TUT4: the spawn side of the curtain only (x 0..12) — fruit
- *  behind the curtain would be unreachable without a ring. */
+/** Fruit zone for TUT4: the spawn side of the curtain only, clipped to the
+ *  inset-4 room interior (x 5..15; the curtain stands at x=16) — fruit behind
+ *  the curtain would be unreachable without a ring, and fruit outside the room
+ *  would be sealed behind the walls. */
 const TUT4_ZONES = Object.freeze([
   makeZone({
     name: 'arena',
     kind: 'fruit',
-    x0: 0, y0: 0, z0: 0,
-    x1: 12, y1: TUT_ARENA.y - 1, z1: TUT_ARENA.z - 1,
+    x0: 5, y0: 1, z0: 5,
+    x1: 15, y1: 12, z1: 14,
     inset: 1,
     concurrent: 3,
     stock: Infinity,
@@ -154,13 +160,20 @@ const TUT3_CRYSTALS = Object.freeze([
   { x: 11, y: 7, z: 10 }, { x: 11, y: 8, z: 10 }, { x: 11, y: 9, z: 10 },
 ]);
 
-/** T4 — a FULL crystal curtain at one x coordinate (every y, every z). It
- *  divides the arena, so the ring phase is the only way through: outside a
- *  ring the curtain is lethal, inside it the cells are feed. */
-function buildTutCurtain(a, x) {
+/** T4 — a FULL crystal curtain at one x coordinate. It divides the room, so
+ *  the ring phase is the only way through: outside a ring the curtain is
+ *  lethal, inside it the cells are feed. With `roomD` > 0 the curtain covers
+ *  only the interior cross-section of an inset-`roomD` buildTutRoom box
+ *  (y 1..a.y-2, z roomD+1..a.z-2-roomD) — the room's floor/ceiling and
+ *  front/back panels own the outer cells, so no crystal is buried in a wall. */
+function buildTutCurtain(a, x, roomD = 0) {
+  const y0 = roomD > 0 ? 1 : 0;
+  const y1 = roomD > 0 ? a.y - 2 : a.y - 1;
+  const z0 = roomD > 0 ? roomD + 1 : 0;
+  const z1 = roomD > 0 ? a.z - 2 - roomD : a.z - 1;
   const cells = [];
-  for (let z = 0; z < a.z; z++)
-    for (let y = 0; y < a.y; y++)
+  for (let z = z0; z <= z1; z++)
+    for (let y = y0; y <= y1; y++)
       cells.push({ x, y, z });
   return cells;
 }
@@ -178,23 +191,32 @@ function buildTutPillarWalls(positions, a) {
 }
 
 /**
- * Build a room partition: a full x-plane wall at coordinate `x` with a doorway
+ * Build a room partition: an x-plane wall at coordinate `x` with a doorway
  * hole centred vertically and horizontally. The hole spans `holeY` cells
  * vertically (centred) and `holeZ` cells deep (centred). All other cells on
  * the plane are permanent wall. Returns a single planar wall group.
+ *
+ * With `roomD` > 0 the plane covers only the interior cross-section of an
+ * inset-`roomD` buildTutRoom box (y 1..a.y-2, z roomD+1..a.z-2-roomD): the
+ * room's floor/ceiling and front/back panels own the outer cells, so every
+ * cell keeps exactly one owner. The doorway stays centred and untouched.
  *
  * This creates two connected rooms (x < partition and x > partition) linked
  * by the doorway. Walls are inset ≥4 from arena edges to respect shell
  * proximity (SHELL_PROX=3), so the boundary grid never overlaps the wall.
  */
-function buildRoomPartition(a, x, holeY = 5, holeZ = 5) {
+function buildRoomPartition(a, x, holeY = 5, holeZ = 5, roomD = 0) {
   const cells = [];
   const yMid = (a.y / 2) | 0;
   const zMid = (a.z / 2) | 0;
   const y0 = yMid - ((holeY / 2) | 0);
   const z0 = zMid - ((holeZ / 2) | 0);
-  for (let z = 0; z < a.z; z++) {
-    for (let y = 0; y < a.y; y++) {
+  const yLo = roomD > 0 ? 1 : 0;
+  const yHi = roomD > 0 ? a.y - 2 : a.y - 1;
+  const zLo = roomD > 0 ? roomD + 1 : 0;
+  const zHi = roomD > 0 ? a.z - 2 - roomD : a.z - 1;
+  for (let z = zLo; z <= zHi; z++) {
+    for (let y = yLo; y <= yHi; y++) {
       const inHole = y >= y0 && y < y0 + holeY && z >= z0 && z < z0 + holeZ;
       if (!inHole) cells.push(idxOf(a, x, y, z));
     }
@@ -356,18 +378,23 @@ export const TUT3 = Object.freeze({
   realm: 'tutorial',
   arena: TUT3_ARENA,
   zones: Object.freeze([
-    makeZone({ name: 'roomA', kind: 'fruit', x0: 0, y0: 0, z0: 0, x1: 10, y1: TUT3_ARENA.y - 1, z1: TUT3_ARENA.z - 1, inset: 1, concurrent: 3, stock: Infinity }),
-    makeZone({ name: 'roomB', kind: 'fruit', x0: 12, y0: 0, z0: 0, x1: TUT3_ARENA.x - 1, y1: TUT3_ARENA.y - 1, z1: TUT3_ARENA.z - 1, inset: 1, concurrent: 3, stock: Infinity }),
+    // Both rooms clipped to the inset-4 enclosure interior (walls x=4/x=17,
+    // z=4/z=15, floor y=0, ceiling y=15); inset 1 keeps spawns off the panels.
+    makeZone({ name: 'roomA', kind: 'fruit', x0: 5, y0: 1, z0: 5, x1: 10, y1: 14, z1: 14, inset: 1, concurrent: 3, stock: Infinity }),
+    makeZone({ name: 'roomB', kind: 'fruit', x0: 12, y0: 1, z0: 5, x1: 16, y1: 14, z1: 14, inset: 1, concurrent: 3, stock: Infinity }),
   ]),
   doors: [],
-  walls: Object.freeze([buildRoomPartition(TUT3_ARENA, 11, 3, 3)]),
+  // Fully enclosed inset-4 room + the trimmed partition (interior cross-
+  // section only — no cell owned twice). The 3x3 doorway (y 7..9, z 9..11) is
+  // mostly filled by crystals; only the z=11 column stays open.
+  walls: Object.freeze([...buildTutRoom(TUT3_ARENA, 4), buildRoomPartition(TUT3_ARENA, 11, 3, 3, 4)]),
   keys: [],
   items: [],
   shards: [],
   crystals: TUT3_CRYSTALS,
-  // Explicit spawn: head at (4,8,10) in room A facing the partition; the
-  // 5-cell body trails to x=0, clear of every wall.
-  spawn: Object.freeze({ x: 4, y: 8, z: 10 }),
+  // Explicit spawn: head at (9,8,10) in room A, one cell from the crystal
+  // column; the 5-cell body trails to x=5..8, inside the room.
+  spawn: Object.freeze({ x: 9, y: 8, z: 10 }),
   goal: Object.freeze({
     allOf: [
       { type: 'eat', zone: 'roomA', count: 3 },
@@ -382,31 +409,34 @@ export const TUT3 = Object.freeze({
 
 /**
  * T4 — The Ring: reach the far crystal through a curtain; ring before it.
- * The curtain sits OFF-CENTRE (x=13), so the far side is a small antechamber
- * holding the goal crystal — the arena is visibly asymmetric, not a half-split.
- * Spawn → ring → curtain → goal are spaced for comfort: 3 free cells to the
- * ring, 4 to the curtain, 2 behind it (ring phase lasts 260 ticks).
+ * The room is a fully enclosed inset-4 box on its own arena (26 x 14 x 20).
+ * The curtain sits OFF-CENTRE (x=16, interior cross-section only), so the far
+ * side is a small antechamber holding the goal crystal — the room is visibly
+ * asymmetric, not a half-split. Spawn → ring → curtain → goal are spaced for
+ * comfort: 3 free cells to the ring, 2 to the curtain, 2 behind it (ring phase
+ * lasts 260 ticks).
  */
 export const TUT4 = Object.freeze({
   id: 'tut4',
   name: 'The Ring',
   realm: 'tutorial',
-  arena: TUT_ARENA,
+  arena: TUT4_ARENA,
   zones: TUT4_ZONES,
   doors: [],
-  walls: [],
+  walls: Object.freeze(buildTutRoom(TUT4_ARENA, 4)),
   keys: [],
   items: [],
   shards: [],
-  // A FULL crystal curtain at x=13 divides the arena; the goal crystal burns
-  // at x=16 beyond it. The ring (x=8) is the only way through: outside a ring
-  // the curtain is lethal, inside it the cells are feed.
-  crystals: Object.freeze([...buildTutCurtain(TUT_ARENA, 13), { x: 16, y: 7, z: 10 }]),
-  pickups: Object.freeze([{ kind: 'ring', x: 8, y: 7, z: 10 }]),
-  // Explicit spawn: the default centre would land PAST the curtain; head at
-  // (4,7,10) facing +x with the ring 3 cells ahead.
-  spawn: Object.freeze({ x: 4, y: 7, z: 10 }),
-  goal: Object.freeze({ type: 'reachCrystal', x: 16, y: 7, z: 10, via: 'clear' }),
+  // A FULL crystal curtain at x=16 (interior cross-section only — no crystal
+  // buried in a room panel) divides the room; the goal crystal burns at x=19
+  // beyond it. The ring (x=13) is the only way through: outside a ring the
+  // curtain is lethal, inside it the cells are feed.
+  crystals: Object.freeze([...buildTutCurtain(TUT4_ARENA, 16, 4), { x: 19, y: 7, z: 10 }]),
+  pickups: Object.freeze([{ kind: 'ring', x: 13, y: 7, z: 10 }]),
+  // Explicit spawn: head at (9,7,10) facing +x with the ring 3 cells ahead;
+  // the 5-cell body trails to x=5..8, inside the room.
+  spawn: Object.freeze({ x: 9, y: 7, z: 10 }),
+  goal: Object.freeze({ type: 'reachCrystal', x: 19, y: 7, z: 10, via: 'clear' }),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut5', reward: Object.freeze({ credits: 40 }) }),
   }),
