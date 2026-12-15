@@ -321,6 +321,36 @@ test('TUT6 vault is sealed: the shard is reachable only through the door', () =>
   assert.ok(flood(false).has(shardIdx), 'shard must be reachable with the door open');
 });
 
+test('TUT6 vault stays sealed under torus wrap (east face walled, door the only way in)', () => {
+  const s = createWorld(worldOptionsFor(TUT6, { seed: 11 }));
+  const a = s.arena;
+  const shard = TUT6.shards[0];
+  const shardIdx = idxOf(a, shard.x, shard.y, shard.z);
+  const headIdx = idxOf(a, keyX(s.body[0]), keyY(s.body[0]), keyZ(s.body[0]));
+  // Wrapped-mode connectivity: the arena is a full torus (all three axes wrap,
+  // see stepCell), so the vault must not leak through the arena boundary the
+  // way a non-enclosed room would. Door blocked; flood with wrap-aware neighbours.
+  const blocked = new Set(s.walls);
+  for (const d of TUT6.doors) for (const c of d.cells) blocked.add(c);
+  const W = (v, n) => ((v % n) + n) % n;
+  const seen = new Set([headIdx]);
+  const q = [headIdx];
+  while (q.length) {
+    const c = q.pop();
+    const cx = idxX(a, c), cy = idxY(a, c), cz = idxZ(a, c);
+    const nb = [
+      [W(cx - 1, a.x), cy, cz], [W(cx + 1, a.x), cy, cz],
+      [cx, W(cy - 1, a.y), cz], [cx, W(cy + 1, a.y), cz],
+      [cx, cy, W(cz - 1, a.z)], [cx, cy, W(cz + 1, a.z)],
+    ];
+    for (const [nx, ny, nz] of nb) {
+      const ni = idxOf(a, nx, ny, nz);
+      if (!blocked.has(ni) && !seen.has(ni)) { seen.add(ni); q.push(ni); }
+    }
+  }
+  assert.ok(!seen.has(shardIdx), 'wrapped: shard must be unreachable with the door closed');
+});
+
 test('every level: head spawns clear of walls; zone cells and exit shards reachable', () => {
   // Regression guard for the defect class that shipped in the first geometry
   // pass: a head buried in a wall (VOID1) or fruit cut off behind sealed

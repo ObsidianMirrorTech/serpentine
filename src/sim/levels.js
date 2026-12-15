@@ -600,16 +600,24 @@ function buildVaultWall(a) {
   return { cells: Int32Array.from(cells), axis: 'x', hazard: 'kill' };
 }
 
-/** The vault's side walls: z=6 and z=12 planes, x 13..boundary (kill) — they
- *  run to the arena edge so there is no walk-around gap. One declared z-axis
- *  panel each — together with the dividing wall they seal the room; the door
- *  is the only way in. */
+/** The vault's enclosing walls: z=6 and z=12 side planes (x 13..boundary) plus
+ *  the east face capped at x=boundary (all kill). The sides run to the arena
+ *  edge so there is no walk-around gap; the east face caps the vault against
+ *  the arena boundary so the door is the ONLY entrance in every mode — without
+ *  it the boundary plane WRAPS in wrapped mode and the snake slips straight
+ *  into the vault, bypassing the door. */
 function buildVaultSideWalls(a) {
-  return [6, 12].map((z) => ({
+  const panels = [6, 12].map((z) => ({
     cells: zWallCells(a, z, 13, a.x - 1),
     axis: 'z',
     hazard: 'kill',
   }));
+  const east = [];
+  for (let z = 7; z <= 11; z++) {
+    for (let y = 0; y < a.y; y++) east.push(idxOf(a, a.x - 1, y, z));
+  }
+  panels.push({ cells: Int32Array.from(east), axis: 'x', hazard: 'kill' });
+  return panels;
 }
 
 /** The vault door hole cells (5-tall x 3-deep opening in the x=12 plane). */
