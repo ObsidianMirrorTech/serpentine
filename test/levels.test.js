@@ -330,7 +330,7 @@ test('TUT6 vault is sealed: the shard is reachable only through the door', () =>
   assert.ok(flood(false).has(shardIdx), 'shard must be reachable with the door open');
 });
 
-test('every level: head spawns clear of walls and all free zone cells are reachable', () => {
+test('every level: head spawns clear of walls; zone cells and exit shards reachable', () => {
   // Regression guard for the defect class that shipped in the first geometry
   // pass: a head buried in a wall (VOID1) or fruit cut off behind sealed
   // geometry (TUT2). For each level: head must not sit in a wall, and every
@@ -358,6 +358,12 @@ test('every level: head spawns clear of walls and all free zone cells are reacha
         const ni = idxOf(a, nx, ny, nz);
         if (!s.walls.has(ni) && !seen.has(ni)) { seen.add(ni); q.push(ni); }
       }
+    }
+    // Exit shards are the win condition — they must be reachable too.
+    for (const sh of (level.shards || [])) {
+      const si = idxOf(a, sh.x, sh.y, sh.z);
+      assert.ok(!s.walls.has(si), `${level.id}: shard (${sh.x},${sh.y},${sh.z}) is buried in a wall`);
+      assert.ok(seen.has(si), `${level.id}: shard (${sh.x},${sh.y},${sh.z}) is unreachable from spawn`);
     }
     for (const z of (level.zones || [])) {
       const b = spawnBounds(z, a);
@@ -497,10 +503,21 @@ test('TUT3/TUT4: rooms enclosed; internal geometry trimmed to one owner', () => 
   let t4 = 0;
   for (const g of TUT4.walls) t4 += g.cells.length;
   assert.equal(t4, 1104, 'tut4: expected 1104 wall cells');
-  // Curtain: interior cross-section 12 x 10 = 120 crystals + the goal crystal.
-  assert.equal(TUT4.crystals.length, 121, 'tut4: expected 120 curtain + 1 goal crystal');
+  // Curtain: interior cross-section 12 x 10 = 120 crystals (the exit is a
+  // shard now — see the exit-shard test below).
+  assert.equal(TUT4.crystals.length, 120, 'tut4: expected 120 curtain crystals');
   for (const c of TUT4.crystals) {
-    if (c.x !== 16) continue; // the goal crystal sits beyond the curtain
     assert.ok(c.y >= 1 && c.y <= 12, 'tut4: curtain must not own floor/ceiling cells');
+  }
+});
+
+test('TUT4/TUT5: exits are collect shards, not reachCrystal goals', () => {
+  for (const level of [TUT4, TUT5]) {
+    assert.equal(level.goal.type, 'collect', `${level.id}: goal must be collect`);
+    assert.equal(level.goal.kind, 'shard', `${level.id}: goal kind must be shard`);
+    assert.ok(level.shards.length >= 1, `${level.id}: expected an exit shard`);
+    for (const sh of level.shards)
+      assert.ok(!level.crystals.some((c) => c.x === sh.x && c.y === sh.y && c.z === sh.z),
+        `${level.id}: no crystal may sit at a shard cell`);
   }
 });

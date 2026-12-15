@@ -408,10 +408,10 @@ export const TUT3 = Object.freeze({
 });
 
 /**
- * T4 — The Ring: reach the far crystal through a curtain; ring before it.
+ * T4 — The Ring: collect the far shard through a curtain; ring before it.
  * The room is a fully enclosed inset-4 box on its own arena (26 x 14 x 20).
  * The curtain sits OFF-CENTRE (x=16, interior cross-section only), so the far
- * side is a small antechamber holding the goal crystal — the room is visibly
+ * side is a small antechamber holding the exit shard — the room is visibly
  * asymmetric, not a half-split. Spawn → ring → curtain → goal are spaced for
  * comfort: 3 free cells to the ring, 2 to the curtain, 2 behind it (ring phase
  * lasts 260 ticks).
@@ -426,17 +426,17 @@ export const TUT4 = Object.freeze({
   walls: Object.freeze(buildTutRoom(TUT4_ARENA, 4)),
   keys: [],
   items: [],
-  shards: [],
+  shards: Object.freeze([{ x: 19, y: 7, z: 10 }]),
   // A FULL crystal curtain at x=16 (interior cross-section only — no crystal
-  // buried in a room panel) divides the room; the goal crystal burns at x=19
-  // beyond it. The ring (x=13) is the only way through: outside a ring the
-  // curtain is lethal, inside it the cells are feed.
-  crystals: Object.freeze([...buildTutCurtain(TUT4_ARENA, 16, 4), { x: 19, y: 7, z: 10 }]),
+  // buried in a room panel) divides the room. The ring (x=13) is the only way
+  // through: outside a ring the curtain is lethal, inside it the cells are
+  // feed. The exit shard burns at x=19 beyond the curtain.
+  crystals: Object.freeze(buildTutCurtain(TUT4_ARENA, 16, 4)),
   pickups: Object.freeze([{ kind: 'ring', x: 13, y: 7, z: 10 }]),
   // Explicit spawn: head at (9,7,10) facing +x with the ring 3 cells ahead;
   // the 5-cell body trails to x=5..8, inside the room.
   spawn: Object.freeze({ x: 9, y: 7, z: 10 }),
-  goal: Object.freeze({ type: 'reachCrystal', x: 19, y: 7, z: 10, via: 'clear' }),
+  goal: Object.freeze({ type: 'collect', kind: 'shard', via: 'clear' }),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut5', reward: Object.freeze({ credits: 40 }) }),
   }),
@@ -446,7 +446,7 @@ export const TUT4 = Object.freeze({
  * T5 — Slow Waters: a staggered pillar SLALOM across a wide chamber (24 x 14
  * x 22) — no full partition anywhere. The pillars are KILL walls: one touch
  * ends the run, which is the motivation to slow down and weave carefully. The
- * chill berry slows the snake for the weave; the goal crystal burns far away.
+ * chill berry slows the snake for the weave; the exit shard waits far away.
  */
 export const TUT5 = Object.freeze({
   id: 'tut5',
@@ -456,21 +456,21 @@ export const TUT5 = Object.freeze({
   zones: Object.freeze([fruitZone(TUT5_ARENA)]),
   doors: [],
   // Staggered pillar field: alternating z offsets force a weave from spawn to
-  // the far crystal. Each pillar is lethal — one touch ends the run.
+  // the far shard. Each pillar is lethal — one touch ends the run.
   walls: Object.freeze(buildTutPillarWalls(
     [[9, 6], [9, 15], [12, 9], [12, 17], [15, 6], [15, 12], [18, 9], [18, 15]],
     TUT5_ARENA,
   )),
   keys: [],
   items: [],
-  shards: [],
-  crystals: Object.freeze([{ x: 21, y: 7, z: 16 }]),
+  shards: Object.freeze([{ x: 21, y: 7, z: 16 }]),
+  crystals: Object.freeze([]),
   // Chill berry just ahead of the spawn: slows the snake for precise pillar
   // navigation (the "slow waters" lesson).
   pickups: Object.freeze([{ kind: 'chill', x: 6, y: 7, z: 11 }]),
   // Explicit spawn: head at (4,7,11), chill berry directly ahead.
   spawn: Object.freeze({ x: 4, y: 7, z: 11 }),
-  goal: Object.freeze({ type: 'reachCrystal', x: 21, y: 7, z: 16, via: 'clear' }),
+  goal: Object.freeze({ type: 'collect', kind: 'shard', via: 'clear' }),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut6', reward: Object.freeze({ credits: 40 }) }),
   }),
