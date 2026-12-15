@@ -457,3 +457,24 @@ test('geometry lint: every level descriptor is structurally sound', () => {
     + Math.abs(keyZ(b[0]) - keyZ(b[b.length - 1]));
   assert.equal(wrapDist, 1, 'tut2: loop body is not closed (first/last not adjacent)');
 });
+
+test('TUT1/TUT2: room is fully enclosed — ceiling + floor seal the box', () => {
+  for (const level of [TUT1, TUT2]) {
+    const a = level.arena;
+    const walls = level.walls;
+    // SIX planar groups: four vertical sides + ceiling + floor.
+    assert.equal(walls.length, 6, `${level.id}: expected 6 wall groups`);
+    const yGroups = walls.filter((g) => g.axis === 'y');
+    assert.equal(yGroups.length, 2, `${level.id}: expected ceiling + floor (2 y-axis groups)`);
+    const ys = yGroups.map((g) => idxY(a, g.cells[0])).sort((p, q) => p - q);
+    assert.equal(ys[0], 0, `${level.id}: floor not at y=0`);
+    assert.equal(ys[1], a.y - 1, `${level.id}: ceiling not at y=a.y-1`);
+    // Interior-only span: 10x10 = 100 cells each (inset 4 on the 20-wide arena).
+    for (const g of yGroups)
+      assert.equal(g.cells.length, 100, `${level.id}: y-group must span the 10x10 interior`);
+    // Total: four sides (616) + ceiling/floor (200) = 816.
+    let total = 0;
+    for (const g of walls) total += g.cells.length;
+    assert.equal(total, 816, `${level.id}: expected 816 wall cells`);
+  }
+});

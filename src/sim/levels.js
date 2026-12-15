@@ -506,16 +506,19 @@ export const VOID1 = Object.freeze({
 });
 
 /**
- * Build the tutorial room: a closed stop-wall box at inset `d` around arena
- * `a`, as FOUR planar wall groups (a wall panel must be planar — all cells
- * share one coordinate on the declared axis — so a 3D box is split into its
- * four sides). Inset 4 keeps a 4-cell void between wall and shell so the
- * proximity wire-grid (SHELL_PROX=3) never renders across the room. Returns
- * an array of wall-group descriptors; spread into `walls`.
+ * Build the tutorial room: a FULLY enclosed stop-wall box at inset `d`
+ * around arena `a`, as SIX planar wall groups (a wall panel must be planar —
+ * all cells share one coordinate on the declared axis — so a 3D box is split
+ * into its four sides PLUS ceiling and floor). The four vertical walls own
+ * the perimeter; the ceiling (y=a.y-1) and floor (y=0) close the interior
+ * footprint (x=d+1..x1-1, z=d+1..z1-1) so no cell is owned twice. Inset 4
+ * keeps a 4-cell void between wall and shell so the proximity wire-grid
+ * (SHELL_PROX=3) never renders across the room. Returns an array of
+ * wall-group descriptors; spread into `walls`.
  */
 function buildTutRoom(a, d) {
   const x1 = a.x - 1 - d, z1 = a.z - 1 - d;
-  const front = [], back = [], left = [], right = [];
+  const front = [], back = [], left = [], right = [], ceil = [], floor = [];
   // Front (z=d) and back (z=z1) span the full x range incl. corners.
   for (let x = d; x <= x1; x++) {
     for (let y = 0; y < a.y; y++) {
@@ -530,11 +533,24 @@ function buildTutRoom(a, d) {
       right.push(idxOf(a, x1, y, z));
     }
   }
+  // Ceiling (y=a.y-1) and floor (y=0) close the INTERIOR footprint only
+  // (x=d+1..x1-1, z=d+1..z1-1) — the perimeter walls already own the edges,
+  // so interior-only panels never duplicate a wall cell. Fully encloses the
+  // room: no flying out the top (bounds-death in normal mode, a true tube in
+  // wrapped mode). Both are 'stop' (bump+pin, never kill) like the sides.
+  for (let x = d + 1; x <= x1 - 1; x++) {
+    for (let z = d + 1; z <= z1 - 1; z++) {
+      ceil.push(idxOf(a, x, a.y - 1, z));
+      floor.push(idxOf(a, x, 0, z));
+    }
+  }
   return [
     { cells: Int32Array.from(front), axis: 'z', hazard: 'stop' },
     { cells: Int32Array.from(back), axis: 'z', hazard: 'stop' },
     { cells: Int32Array.from(left), axis: 'x', hazard: 'stop' },
     { cells: Int32Array.from(right), axis: 'x', hazard: 'stop' },
+    { cells: Int32Array.from(ceil), axis: 'y', hazard: 'stop' },
+    { cells: Int32Array.from(floor), axis: 'y', hazard: 'stop' },
   ];
 }
 
