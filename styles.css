@@ -187,6 +187,14 @@ html, body {
 
 .overlay[hidden] { display: none; }
 
+/* Universal modal card (src/ui/card.js) — above every other overlay. */
+#overlay-card { z-index: 30; }
+#overlay-card .card { max-width: 26rem; }
+#card-lines p { color: var(--dim); margin: 0.45rem 0; line-height: 1.5; }
+#card-buttons { display: flex; gap: 0.6rem; justify-content: center; margin-top: 1.3rem; }
+#card-buttons:empty { display: none; }
+.card-btn-focused { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 @keyframes fadein {
   from { opacity: 0; }
   to { opacity: 1; }

@@ -18,6 +18,10 @@ function eachNeighbor(state, idx, fn) {
   const wrapped = state.mode === 'wrapped';
   const x = idxX(a, idx), y = idxY(a, idx), z = idxZ(a, idx);
   for (let d = 0; d < 6; d++) {
+    // Planar worlds: pitch moves (4/5) are not legal snake moves, so the
+    // movement graph — autopilot, spawn safety, flood-fill reachability —
+    // must agree with applyHeading's drop.
+    if (state.rules?.planar && d >= 4) continue;
     let nx, ny, nz;
     if (d === 0) { nx = x + 1; ny = y; nz = z; }
     else if (d === 1) { nx = x - 1; ny = y; nz = z; }

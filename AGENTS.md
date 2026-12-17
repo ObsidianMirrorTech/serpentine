@@ -14,7 +14,7 @@ Work log / phase history lives in **`TODO.md`** — read it for current state.
 | `src/sim/` | Pure game logic: `world.js` (state, collision, goals), `arena.js` (torus dims + idx helpers), `walls.js` (2D wall panels + safe/stop/kill resolution), `levels.js` (level descriptors + realm grouping), `zones.js`, `bfs.js`, `autopilot.js`, `replay.js`, `rng.js`, `constants.js`, `seams.js` | import anything from `view/`, `ui/`, `gl/`, DOM, or `localStorage` |
 | `src/gl/` | WebGL plumbing: `frame.js` (TravelFrame), `camera.js` (PathCamera), `shaders.js`, `math3d.js`, `glutil.js` | mutate sim state |
 | `src/view/` | Rendering: `scene.js` (frame driver target), `arena.js` (geometry builders), `snake-body.js`, `item-art.js` (item art ENGINE — draws from per-entity art data), `ghost.js` (occlusion ghosting kernel), `shell.js` (shell proximity wire-grid), `particles.js` | touch sim state (read-only ok) |
-| `src/ui/` | DOM overlays: `main.js`-facing `overlays.js`, `hud.js`, `controls.js`, `encyclopedia.js` | import sim internals beyond public API |
+| `src/ui/` | DOM overlays: `main.js`-facing `overlays.js`, `hud.js`, `controls.js`, `encyclopedia.js`, `card.js` (modal card deck), `briefings.js` (registry + seen-state + triggers) | import sim internals beyond public API |
 | `src/defs/` | Entity registry: **one folder per entity** (`<entity>/def.js` + optional `<entity>/art.js`) + shared `_preview.js`/`_primitives.js` helpers. `index.js` is **generated** (assembles `ENTITY_DEFS` + `ITEM_ART` + `ARCH_COLORS`) — never hand-edit | hand-edit `index.js` (run the generator instead); entity data outside the entity's folder |
 | `src/audio/` | `synth.js` (WebAudio synth), `music.js` (procedural 12-track music engine + lookahead scheduler) | — |
 | `src/progress.js` | Shell-side localStorage persistence (`serpentine.progress`) | be imported by sim |
@@ -190,6 +190,29 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
   translucent per-realm background tint (`#overlay-levels[data-realm]` →
   `--realm-tint` in `styles.css`). Label is **realm** (not "world") to avoid sim
   `createWorld`/`WorldState` terminology collision.
+- **Touch compatibility is mandatory (locked 2026-12-17):** every edit,
+  control, and interface must be touch-compatible — all cards ship with
+  built-in tappable button(s) (real DOM `<button>`s; tap fires click natively),
+  and keyboard-only interaction is never acceptable. Keyboard is an additional
+  path, not the only one.
+
+**Cards, briefings & triggers** (`src/ui/card.js` + `src/ui/briefings.js` — deep-dive `docs/cards.md`)
+- Universal modal card system (locked 2026-12-17): one `CardDeck` for briefings,
+  dialogue, confirmations, and data-driven trigger cards. **Death is not
+  special-cased** — the whole event batch is offered to a trigger registry at a
+  single chokepoint in `main.js` before default handling; `intercept:'replace'`
+  suppresses defaults, `'before'` shows the card beneath them.
+- Triggers are **data, never code paths**: `{when:{event?,…matchers}, repeat,
+  unless:{seen}, scope, card, intercept}`. A new hook = a new matcher field in
+  `triggerMatches`, never new plumbing. `repeat:'once'|'always'|'scoped'` +
+  generic scoped seen-keys (`isSeen`/`markSeen`/`resetSeen`/`resetScope`,
+  `serpentine.briefingsSeen`) — menus, mechanics, and scripts are equal consumers.
+- `BRIEFINGS` ships **empty-ready** (mechanism only, no copy): a level without a
+  card skips to the countdown. The `briefing` phase freezes the sim (joins
+  `simFrozen` + frame guard + music duck). CardDeck listens in the **capture**
+  phase so `stopPropagation` beats `controls.js`'s bubble-phase window listener —
+  modal exclusion (card > pause > gameover/levelclear) is airtight for real input.
+  View/shell-only (golden rule 5).
 
 **Audio** (`src/audio/`, shell-side)
 - Music is fully procedural (`music.js`): 12 loops / 6 moods (drift, pulse,
@@ -217,7 +240,12 @@ Read **`TODO.md`** for the authoritative running log. As of this writing:
   curtain, pillar maze, vault room, cross-partition rooms — via `buildStopRing`
   / `buildTutPillarWalls` / `buildTutCurtain` / `buildVault*` /
   `buildRoomPartition*` helpers — replacing the shared arena + repeated
-  single-partition template that made every level look identical).
+  single-partition template that made every level look identical),
+  **universal card system** (`ui/card.js` + `ui/briefings.js`: modal deck +
+  interceptor trigger registry + scoped seen-state + `briefing` phase; deep-dive
+  `docs/cards.md`), **planar 2D level** (TUT7 Flatland: `rules.planar` frozen per
+  world, pitch dropped in `applyHeading` + `bfs.eachNeighbor`, replay
+  byte-identical).
 - Open: Shop UI (credits have no sink yet), narrative/story field, real-device
   mobile camera testing.
 

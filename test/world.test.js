@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, applyIntent, applyHeading, levelOf, currentTickMs } from '../src/sim/world.js';
-import { TUNING, DIRS, TURN, INTENT_INDEX, OPPOSITE, keyX, keyY, keyZ } from '../src/sim/constants.js';
-import { idxOf } from '../src/sim/arena.js';
+import { TUNING, DIRS, TURN, INTENT_INDEX, OPPOSITE, keyX, keyY, keyZ, cellKey } from '../src/sim/constants.js';
+import { makeArena, idxOf } from '../src/sim/arena.js';
 
 test('createWorld produces a well-formed starting state', () => {
   const s = createWorld({ seed: 1234, mode: 'normal' });
@@ -211,4 +211,59 @@ test('currentTickMs reflects level and SLOW', () => {
   assert.ok(base >= TUNING.MIN_TICK_MS && base <= TUNING.BASE_TICK_MS);
   s.slowTicks = 3;
   assert.equal(currentTickMs(s), base * 2);
+});
+
+test('frozen head: turning into own body is blocked, not lethal', () => {
+  const a = makeArena(24, 14, 22);
+  const h = (x, y, z) => idxOf(a, x, y, z);   // walls: flat linear index
+  const ck = (x, y, z) => cellKey(x, y, z);   // body: bit-packed cell key
+  const s = createWorld({
+    seed: 5,
+    mode: 'normal',
+    arena: a,
+    spawn: { x: 10, y: 7, z: 10 },
+    body: [ck(10, 7, 10), ck(9, 7, 10), ck(8, 7, 10), ck(7, 7, 10), ck(6, 7, 10)],
+    walls: [
+      { cells: Int32Array.from([h(11, 7, 10)]), axis: 'x', hazard: 'stop' },
+      { cells: Int32Array.from([h(10, 7, 9)]), axis: 'z', hazard: 'stop' },
+    ],
+  });
+  assert.equal(s.dir, 0); // +x
+  // Fly into the front stop wall: bump + pin, head stays.
+  step(s);
+  assert.ok(!s.dead);
+  assert.equal(s.pinned, true);
+  assert.equal(keyX(s.body[0]), 10);
+  // Two chained left turns: +x -> -z (wall, re-pin) -> -x (own neck).
+  assert.equal(applyIntent(s, 'left'), true);
+  assert.equal(applyIntent(s, 'left'), true);
+  step(s); // consume -z: wall bump, head stays pinned
+  assert.equal(s.pinned, true);
+  assert.equal(keyX(s.body[0]), 10);
+  assert.equal(keyZ(s.body[0]), 10);
+  const ev = step(s); // consume -x: target = body[1] -> frozen-head guard
+  assert.ok(!s.dead, 'frozen head turning into its body must not die');
+  assert.equal(s.pinned, true);
+  assert.equal(keyX(s.body[0]), 10);
+  assert.equal(keyY(s.body[0]), 7);
+  assert.equal(keyZ(s.body[0]), 10);
+  assert.ok(!ev.some((e) => e.type === 'death'));
+});
+
+test('planar world drops pitch headings, keeps side headings', () => {
+  const s = createWorld({ seed: 5, rules: { planar: true } });
+  assert.equal(s.rules.planar, true);
+  assert.equal(applyHeading(s, 4), false); // up — dropped
+  assert.equal(applyHeading(s, 5), false); // down — dropped
+  assert.equal(s.turnBuffer.length, 0);
+  assert.equal(applyHeading(s, 2), true);  // +z — queued
+  assert.equal(s.turnBuffer.length, 1);
+  assert.equal(s.turnBuffer[0], 2);
+});
+
+test('non-planar worlds still allow pitch headings', () => {
+  const s = createWorld({ seed: 5 });
+  assert.equal(s.rules.planar, false);
+  assert.equal(applyHeading(s, 4), true);
+  assert.equal(s.turnBuffer.length, 1);
 });

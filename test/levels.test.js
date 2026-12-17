@@ -5,20 +5,21 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, step, hashState } from '../src/sim/world.js';
+import { createWorld, step, hashState, applyHeading } from '../src/sim/world.js';
 import { runReplay } from '../src/sim/replay.js';
-import { LEVELS, REALMS, TUT1, TUT2, TUT3, TUT4, TUT5, TUT6, VOID1, LEVEL1, LEVEL2, levelById, realmById, worldOptionsFor } from '../src/sim/levels.js';
+import { LEVELS, REALMS, TUT1, TUT2, TUT3, TUT4, TUT5, TUT6, TUT7, VOID1, LEVEL1, LEVEL2, levelById, realmById, worldOptionsFor } from '../src/sim/levels.js';
 import { makeZone, spawnBounds } from '../src/sim/zones.js';
 import { idxOf, idxX, idxY, idxZ } from '../src/sim/arena.js';
-import { keyX, keyY, keyZ } from '../src/sim/constants.js';
+import { keyX, keyY, keyZ, DIRS } from '../src/sim/constants.js';
+import { flood } from '../src/sim/bfs.js';
 
 test('LEVELS registry is ordered and lookup works', () => {
-  // Tutorial realm first (6 levels), then the validation blank. The crystal
+  // Tutorial realm first (7 levels), then the validation blank. The crystal
   // realm (level1/level2) is backed out of the registry (definitions kept).
-  assert.equal(LEVELS.length, 7);
+  assert.equal(LEVELS.length, 8);
   assert.equal(LEVELS[0].id, 'tut1');
-  assert.equal(LEVELS[6].id, 'void1');
-  assert.deepEqual(LEVELS.map((l) => l.id), ['tut1', 'tut2', 'tut3', 'tut4', 'tut5', 'tut6', 'void1']);
+  assert.equal(LEVELS[7].id, 'void1');
+  assert.deepEqual(LEVELS.map((l) => l.id), ['tut1', 'tut2', 'tut3', 'tut4', 'tut5', 'tut6', 'tut7', 'void1']);
   assert.equal(levelById('level1'), null); // crystal realm backed out
   assert.equal(levelById('level2'), null);
   assert.equal(levelById('tut4'), TUT4);
@@ -562,4 +563,50 @@ test('TUT4/TUT5: exits are collect shards, not reachCrystal goals', () => {
       assert.ok(!level.crystals.some((c) => c.x === sh.x && c.y === sh.y && c.z === sh.z),
         `${level.id}: no crystal may sit at a shard cell`);
   }
+});
+
+test('every level: spawn faces a clear runway (no lethal cell in the next 3 cells)', () => {
+  for (const lvl of LEVELS) {
+    const s = createWorld(worldOptionsFor(lvl, { seed: 11 }));
+    const a = s.arena;
+    const hx = keyX(s.body[0]), hy = keyY(s.body[0]), hz = keyZ(s.body[0]);
+    const d = DIRS[s.dir];
+    for (let n = 1; n <= 3; n++) {
+      const x = hx + d.dx * n, y = hy + d.dy * n, z = hz + d.dz * n;
+      if (x < 0 || x >= a.x || y < 0 || y >= a.y || z < 0 || z >= a.z) break;
+      const idx = idxOf(a, x, y, z);
+      assert.ok(!s.crystalMap[idx], `${lvl.id}: crystal ${n} cells ahead of spawn`);
+      assert.ok(!(s.walls.has(idx) && !s.stopWalls.has(idx) && !s.safeWalls.has(idx)),
+        `${lvl.id}: kill wall ${n} cells ahead of spawn`);
+    }
+  }
+});
+
+test('TUT7 Flatland: sealed planar level with reachable shard', () => {
+  const s = createWorld(worldOptionsFor(TUT7, { seed: 5 }));
+  assert.equal(s.rules.planar, true, 'TUT7 must be planar');
+  // Sealed: floor + ceiling panels exist (no flying out).
+  let hasFloor = false, hasCeil = false;
+  for (const c of s.walls.keys()) {
+    if (idxY(s.arena, c) === 0) hasFloor = true;
+    if (idxY(s.arena, c) === s.arena.y - 1) hasCeil = true;
+  }
+  assert.ok(hasFloor, 'TUT7: floor panel missing');
+  assert.ok(hasCeil, 'TUT7: ceiling panel missing');
+  // Shard reachable across the plane.
+  const shardIdx = idxOf(s.arena, 26, 2, 26);
+  const startIdx = idxOf(s.arena, keyX(s.body[0]), keyY(s.body[0]), keyZ(s.body[0]));
+  assert.ok(flood(s, startIdx).dist[shardIdx] >= 0, 'TUT7 shard must be reachable');
+  // Pitch headings are dropped; nothing queued.
+  assert.equal(applyHeading(s, 4), false);
+  assert.equal(applyHeading(s, 5), false);
+  assert.equal(s.turnBuffer.length, 0);
+});
+
+test('planar replay is byte-identical', () => {
+  const opts = { ...worldOptionsFor(TUT7, { seed: 9 }), mode: 'normal' };
+  const log = [{ t: 3, dir: 2 }, { t: 6, dir: 1 }, { t: 9, dir: 3 }];
+  const r1 = runReplay(9, opts, log, 5000);
+  const r2 = runReplay(9, opts, log, 5000);
+  assert.equal(hashState(r1.state), hashState(r2.state));
 });
