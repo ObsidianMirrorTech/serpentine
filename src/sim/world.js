@@ -168,6 +168,11 @@ export function createWorld(options = {}) {
     // Self-collision is ON by default: the snake dies on its own body unless a
     // level explicitly disables it.
     selfCollision: options.rules?.selfCollision !== false,
+    // Planar is OFF by default: pitch headings (up/down) are legal. When ON the
+    // snake's headings are restricted to the four side directions — pitch turns
+    // are silently dropped. The world geometry itself stays fully 3D; only the
+    // snake is planar. Frozen per world — replay-safe by construction.
+    planar: options.rules?.planar === true,
   };
 
   /** @type {WorldState} */
@@ -199,7 +204,7 @@ export function createWorld(options = {}) {
     goal,
     goalEaten: {},
     won: null,
-    dir: 0,
+    dir: options.dir ?? 0,
     turnBuffer: [],
     score: 0,
     combo: 0,
@@ -342,6 +347,9 @@ export function applyHeading(state, absDirIdx) {
   if (!Number.isInteger(absDirIdx) || absDirIdx < 0 || absDirIdx >= DIRS.length) {
     throw new RangeError(`applyHeading: direction index out of range: ${absDirIdx}`);
   }
+  // Planar worlds: pitch headings (4/5) are illegal — silently dropped with the
+  // same contract as a reversal (player input is legitimate, not a bug).
+  if (state.rules.planar && absDirIdx >= 4) return false;
   if (state.dead) return false;
   // Validate against the PROJECTED heading — the queue tail (the direction
   // the snake will actually hold when this turn is applied), or the current
@@ -663,6 +671,10 @@ export function step(state) {
  */
 function stepSnake(state, events) {
   const rand = state._rand;
+  // Frozen-head guard: consuming a buffered turn below clears the pin latch
+  // immediately, so capture it BEFORE that — the self-collision branch needs
+  // to tell "head was frozen when this tick started" from "head was moving".
+  const wasPinned = state.pinned;
 
   // 1. Consume at most one buffered ABSOLUTE heading (turnBuffer holds DIRS
   // indices — validated non-reversal by applyHeading at enqueue). A real
@@ -721,7 +733,14 @@ function stepSnake(state, events) {
     // not lethal — the tail moves out this same tick). Gated by the level's
     // self-collision rule: when off, the body is passed through.
     if (hitsSelf && !(tailVacates && nidx === tailIdx) && !phase && state.rules.selfCollision) {
-      if (state.mode === 'sandbox' || consumeShield(state, events, headKey)) {
+      if (wasPinned) {
+        // Frozen-head guard: the head never vacated its cell, so the neck is
+        // still adjacent — a body-hit is a BLOCKED move, not a death. Hold
+        // still (silent, pinned) until the player steers somewhere free.
+        // Moving self-collision stays lethal (handled below).
+        moved = false;
+        state.pinned = true;
+      } else if (state.mode === 'sandbox' || consumeShield(state, events, headKey)) {
         // Non-lethal self: pass through (sandbox or shield).
       } else {
         kill(state, 'self', headKey, events);

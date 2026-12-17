@@ -40,6 +40,9 @@ const TUT5_ARENA = makeArena(24, 14, 22);
 /** T6 arena: the small vault box (18 x 12 x 18). */
 const TUT6_ARENA = makeArena(18, 12, 18);
 
+/** T7 arena: the planar proof-of-concept (32 x 5 x 32) — a big flat plane. */
+const TUT7_ARENA = makeArena(32, 5, 32);
+
 /** Validation arena: a big blank world to prove navigation + realm plumbing. */
 const VOID_ARENA = makeArena(26, 16, 26);
 
@@ -394,8 +397,12 @@ export const TUT3 = Object.freeze({
   items: [],
   shards: [],
   crystals: TUT3_CRYSTALS,
-  // Explicit spawn: head at (9,8,10) in room A, one cell from the crystal
-  // column; the 5-cell body trails to x=5..8, inside the room.
+  // Explicit spawn: head at (9,8,10) in room A. The body trails along +z
+  // (z=10..14) and dir 3 (-z) faces the snake AWAY from the crystal column:
+  // a 5-cell runway (z=9..5) to the z=4 room wall (a survivable bump) instead
+  // of a one-cell runway to a lethal crystal at (11,8,10).
+  body: Object.freeze([cellKey(9, 8, 10), cellKey(9, 8, 11), cellKey(9, 8, 12), cellKey(9, 8, 13), cellKey(9, 8, 14)]),
+  dir: 3,
   spawn: Object.freeze({ x: 9, y: 8, z: 10 }),
   goal: Object.freeze({
     allOf: [
@@ -517,8 +524,40 @@ export const TUT6 = Object.freeze({
   spawn: Object.freeze({ x: 6, y: 6, z: 9 }),
   goal: Object.freeze({ type: 'collect', kind: 'shard', via: 'collect' }),
   outcomes: Object.freeze({
-    collect: Object.freeze({ nextLevel: 'void1', reward: Object.freeze({ credits: 60 }) }),
+    collect: Object.freeze({ nextLevel: 'tut7', reward: Object.freeze({ credits: 60 }) }),
   }),
+});
+
+/**
+ * T7 — Flatland: the planar proof-of-concept. A big flat arena (32 x 5 x 32)
+ * sealed by a buildTutRoom inset-2 box; the snake lives on the MIDDLE layer
+ * (y=2) and `rules.planar` drops every pitch heading, so motion is strictly
+ * side-to-side. The scene itself stays fully 3D — this level is deliberately
+ * minimal (flat plane + one exit shard) and is the expansion surface for
+ * future 2D content.
+ */
+export const TUT7 = Object.freeze({
+  id: 'tut7',
+  name: 'Flatland',
+  realm: 'tutorial',
+  arena: TUT7_ARENA,
+  zones: Object.freeze([]),
+  doors: [],
+  walls: Object.freeze(buildTutRoom(TUT7_ARENA, 2)),
+  keys: [],
+  items: [],
+  shards: Object.freeze([{ x: 26, y: 2, z: 26 }]),
+  crystals: [],
+  // Explicit spawn: head at (8,2,16) on the middle layer facing +x (dir 0);
+  // the 5-cell body trails to x=3..7. A 20-cell runway across the plane —
+  // planar turns drop pitch, so the snake can never leave its layer.
+  body: Object.freeze([cellKey(8, 2, 16), cellKey(7, 2, 16), cellKey(6, 2, 16), cellKey(5, 2, 16), cellKey(4, 2, 16)]),
+  spawn: Object.freeze({ x: 8, y: 2, z: 16 }),
+  goal: Object.freeze({ type: 'collect', kind: 'shard', via: 'collect' }),
+  outcomes: Object.freeze({
+    collect: Object.freeze({ nextLevel: 'void1', reward: Object.freeze({ credits: 40 }) }),
+  }),
+  rules: Object.freeze({ planar: true }),
 });
 
 /** V1 — The Blank: a big validation world (26 x 16 x 26) split into FOUR rooms
@@ -654,14 +693,14 @@ function buildVaultDoor(a) {
  *  The crystal realm (LEVEL1 'Crystal Arena' + LEVEL2 'The Gate') is backed
  *  out of the active menu: definitions are kept above for a future re-add
  *  but are intentionally absent from this registry and from REALMS. */
-export const LEVELS = Object.freeze([TUT1, TUT2, TUT3, TUT4, TUT5, TUT6, VOID1]);
+export const LEVELS = Object.freeze([TUT1, TUT2, TUT3, TUT4, TUT5, TUT6, TUT7, VOID1]);
 
 /**
  * Realm metadata: display order + labels for the level select. Each realm
  * groups levels by `realm` field; `next` chains realm completion.
  */
 export const REALMS = Object.freeze([
-  Object.freeze({ id: 'tutorial', name: 'Tutorial', levels: Object.freeze(['tut1', 'tut2', 'tut3', 'tut4', 'tut5', 'tut6']) }),
+  Object.freeze({ id: 'tutorial', name: 'Tutorial', levels: Object.freeze(['tut1', 'tut2', 'tut3', 'tut4', 'tut5', 'tut6', 'tut7']) }),
   Object.freeze({ id: 'validation', name: 'The Void', levels: Object.freeze(['void1']) }),
 ]);
 
@@ -694,6 +733,7 @@ export function worldOptionsFor(level, extra = {}) {
     crystals: level.crystals ?? [],
     pickups: level.pickups ?? [],
     body: level.body ?? null,
+    dir: level.dir ?? 0,
     goal: level.goal,
     spawn: level.spawn ?? null,
     inventory: { ...(level.inventory ?? {}) },
