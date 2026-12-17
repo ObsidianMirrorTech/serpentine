@@ -190,6 +190,11 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
   translucent per-realm background tint (`#overlay-levels[data-realm]` →
   `--realm-tint` in `styles.css`). Label is **realm** (not "world") to avoid sim
   `createWorld`/`WorldState` terminology collision.
+- **Touch compatibility is mandatory (locked 2026-12-17):** every edit,
+  control, and interface must be touch-compatible — all cards ship with
+  built-in tappable button(s) (real DOM `<button>`s; tap fires click natively),
+  and keyboard-only interaction is never acceptable. Keyboard is an additional
+  path, not the only one.
 
 **Cards, briefings & triggers** (`src/ui/card.js` + `src/ui/briefings.js` — deep-dive `docs/cards.md`)
 - Universal modal card system (locked 2026-12-17): one `CardDeck` for briefings,

@@ -33,6 +33,25 @@ test('registry: briefingFor returns the registered spec or null', () => {
   assert.equal(briefingFor('testlevel'), null);
 });
 
+test('placeholder: unregistered tutorial levels fall back to the Tutorial card', () => {
+  const p = briefingFor('tut1');
+  assert.equal(p.title, 'Tutorial');
+  assert.equal(p.repeat, 'always', 'every level start shows the full card');
+  assert.equal(briefingFor('tut7'), p, 'same frozen placeholder for all tutorial levels');
+  assert.equal(briefingFor('tut3').id, 'placeholder');
+});
+
+test('placeholder: validation realm (void1) is excluded — plays as-is', () => {
+  assert.equal(briefingFor('void1'), null);
+});
+
+test('registry: a real entry takes precedence over the placeholder', () => {
+  BRIEFINGS.tut2 = { title: 'REAL', lines: ['x'] };
+  assert.equal(briefingFor('tut2').title, 'REAL');
+  delete BRIEFINGS.tut2;
+  assert.equal(briefingFor('tut2').title, 'Tutorial', 'placeholder resumes after delete');
+});
+
 // ---------------------------------------------------------------------------
 // Seen-state API (Q3: generic scoped keys, everyone is a consumer)
 // ---------------------------------------------------------------------------

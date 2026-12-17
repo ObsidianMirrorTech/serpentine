@@ -53,6 +53,13 @@ cards.showCard({
 | Esc / P | **swallowed** while open (modal exclusion); dismisses only when `dismissible: true` |
 | touch | real DOM buttons (click) |
 
+**Touch compatibility is mandatory (locked 2026-12-17):** every card ships with
+at least the default OK button, and buttons are real DOM `<button>`s with
+`click` listeners — a tap fires `click` natively, so every card is fully
+operable by touch with zero extra wiring. Keyboard Enter/Space/←→ is an
+*additional* path, never the only one. The same rule applies to all UI:
+never gate an action behind a key press alone.
+
 ### Why the exclusion is airtight
 
 CardDeck listens on `window` in the **capture** phase; `controls.js` listens on
@@ -74,11 +81,18 @@ the DOM stays inert, so the deck can be driven in node tests.
 
 ```js
 export const BRIEFINGS = {};                 // levelId → card spec
+export const PLACEHOLDER = Object.freeze({   // fallback card (below)
+  id: 'placeholder', title: 'Tutorial', repeat: 'always',
+});
 export function briefingFor(levelId) { ... } // spec, or null
 ```
 
-Ships **empty-ready** (locked decision 3 — mechanism only, no copy): a level
-without a card skips straight to the countdown. Add entries to wire briefings.
+Resolution order: a registered `BRIEFINGS` entry wins; otherwise the
+**PLACEHOLDER** — a title-only card with the default OK button — shows at the
+start of every known non-validation level (`repeat: 'always'`: every level
+start, replays included; user decision 2026-12-17). `validation`-realm levels
+(VOID1) and unknown ids return `null` → straight to the countdown. Replace the
+placeholder with real copy by adding a `BRIEFINGS` entry.
 
 ### Generic scoped seen/repeat API (locked decision Q3)
 

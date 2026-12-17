@@ -1,7 +1,8 @@
 /**
  * Briefing registry, generic scoped seen-state API, and the universal trigger
- * matcher (docs/cards.md). Pure shell-side logic — no DOM, no sim imports —
- * so node unit tests exercise the real behaviour.
+ * matcher (docs/cards.md). Pure shell-side logic — no DOM; imports only the
+ * public sim API (levelById) for realm lookup, which keeps node unit tests
+ * exercising the real behaviour.
  *
  * Seen-state keys are scoped strings ("level:tut3", "area:vault:dialogue-1",
  * …). Menus, game mechanics, and trigger scripts are all EQUAL consumers:
@@ -14,20 +15,41 @@
  * @module ui/briefings
  */
 
+import { levelById } from '../sim/levels.js';
+
 const KEY = 'serpentine.briefingsSeen';
 
 /**
- * levelId → card spec registry. Ships EMPTY-READY: a level without a card
- * skips straight to the countdown (locked decision 3 — mechanism only, no
- * copy). Add entries here (or at dev time via globalThis.__serpentine.cards)
- * to wire briefings.
+ * levelId → card spec registry. Ships EMPTY-READY: a level without an entry
+ * falls back to PLACEHOLDER (below). Add real entries here (or at dev time
+ * via globalThis.__serpentine.cards) to override the placeholder.
  * @type {Record<string, object>}
  */
 export const BRIEFINGS = {};
 
-/** The card spec registered for a level, or null (skip to countdown). */
+/**
+ * Placeholder card shown at the start of every level that has no registered
+ * briefing — a tutorial-purpose stand-in (user decision 2026-12-17): title
+ * only, the default OK button (card.js) is the only button, and
+ * repeat:'always' means every level start shows the full card. Excluded:
+ * `validation`-realm levels play as-is (straight to the countdown).
+ */
+export const PLACEHOLDER = Object.freeze({
+  id: 'placeholder',
+  title: 'Tutorial',
+  repeat: 'always',
+});
+
+/**
+ * The card spec for a level: a registered entry wins; otherwise the
+ * placeholder for every known non-validation level; null when the level is
+ * unknown or validation-realm (skip straight to the countdown).
+ */
 export function briefingFor(levelId) {
-  return Object.prototype.hasOwnProperty.call(BRIEFINGS, levelId) ? BRIEFINGS[levelId] : null;
+  if (Object.prototype.hasOwnProperty.call(BRIEFINGS, levelId)) return BRIEFINGS[levelId];
+  const def = levelById(levelId);
+  if (!def || def.realm === 'validation') return null;
+  return PLACEHOLDER;
 }
 
 // ---------------------------------------------------------------------------
