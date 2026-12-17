@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld } from '../src/sim/world.js';
 import { flood, isFree, findSafeCell } from '../src/sim/bfs.js';
 import { mulberry32 } from '../src/sim/rng.js';
-import { idxOf } from '../src/sim/arena.js';
+import { idxOf, idxY } from '../src/sim/arena.js';
 import { keyX, keyY, keyZ } from '../src/sim/constants.js';
 
 function headIdx(state) {
@@ -44,4 +44,21 @@ test('findSafeCell is deterministic per draw stream and returns a free cell', ()
   assert.equal(a, b);
   assert.ok(a >= 0);
   assert.equal(isFree(s, a), true);
+});
+
+test('planar world: flood never crosses y levels (bfs never proposes pitch)', () => {
+  // eachNeighbor skips pitch moves (d >= 4) in planar worlds so the movement
+  // graph — autopilot, spawn safety, flood reachability — agrees with
+  // applyHeading's drop. Flood must therefore stay on the head's y plane.
+  const s = createWorld({ seed: 5, mode: 'normal', rules: { planar: true } });
+  const h = headIdx(s);
+  const headY = idxY(s.arena, h);
+  const { dist, area } = flood(s, h);
+  assert.ok(area > 0, 'flood reaches the head plane');
+  assert.ok(s.arena.y > 1, 'arena is multi-level (test is not vacuous)');
+  for (let i = 0; i < s.arena.count; i++) {
+    if (dist[i] >= 0) {
+      assert.equal(idxY(s.arena, i), headY, `cell ${i} off the head plane is reachable`);
+    }
+  }
 });

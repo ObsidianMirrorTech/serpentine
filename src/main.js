@@ -24,6 +24,11 @@ import { Hud } from './ui/hud.js';
 import { Overlays, DEATH_TEXT } from './ui/overlays.js';
 import { attachControls, attachTouchButtons } from './ui/controls.js';
 import { Encyclopedia } from './ui/encyclopedia.js';
+import { CardDeck } from './ui/card.js';
+import {
+  briefingFor, isSeen, markSeen, resetSeen, resetScope, loadSeen,
+  resolveTrigger, registerTrigger, TRIGGERS,
+} from './ui/briefings.js';
 
 const CAM_MODES = ['follow', 'world', 'body'];
 
@@ -65,6 +70,8 @@ function boot() {
   const hud = new Hud(doc);
   const overlays = new Overlays(doc);
   const ency = new Encyclopedia(doc);
+  // Universal modal card deck (docs/cards.md): briefings, dialogue, triggers.
+  const cards = new CardDeck(doc, { onAnyInput: () => { synth.ensure(); music.resume(); } });
   // Steering frame + virtual heading: tracks state.dir PLUS any turns still
   // sitting in the sim's turnBuffer, so rapid successive presses resolve
   // against the heading they will actually be applied to and compose into
@@ -72,7 +79,7 @@ function boot() {
   const steerFrame = new TravelFrame();
   let virtualDir = 0;
 
-  /** @type {'attract'|'countdown'|'playing'|'paused'|'gameover'|'levelclear'} */
+  /** @type {'attract'|'briefing'|'countdown'|'playing'|'paused'|'gameover'|'levelclear'} */
   let phase = 'attract';
   // Level-start countdown (shell-side only: the sim never ticks during it,
   // so replays and tick schedules are untouched).
@@ -80,6 +87,7 @@ function boot() {
   let countdownShown = '';
   // Progression store (localStorage). The sim never touches it.
   let progress = loadProgress();
+  loadSeen(); // briefings seen-state (serpentine.briefingsSeen)
   // Active level descriptor. ?level=N is a dev-only bypass of the unlock
   // chain; by default play the highest unlocked level.
   const flagLevel = flags.level && flags.level >= 1 && flags.level <= LEVELS.length
@@ -104,7 +112,7 @@ function boot() {
       // levelclear freezes the world (render continues behind the card);
       // gameover is already dead so stepping would be a no-op anyway;
       // countdown holds the sim until 3·2·1·GO finishes.
-      if (phase === 'levelclear' || phase === 'gameover' || phase === 'countdown') return;
+      if (phase === 'levelclear' || phase === 'gameover' || phase === 'countdown' || phase === 'briefing') return;
       if (phase === 'attract') {
         const intent = autopilotIntent(state);
         if (intent) applyIntent(state, intent);
@@ -115,22 +123,29 @@ function boot() {
       // format): the last queued entry is the virtual heading.
       virtualDir = state.dir;
       for (const d of state.turnBuffer) virtualDir = d;
-      for (const ev of events) {
-        scene.onEvent(ev);
-        routeEvent(ev);
-      }
-      loop.setTickMs(currentTickMs(state));
-      if (state.dead) {
-        if (phase === 'attract') {
-          // Attract demo restarts itself shortly after dying.
-          deathAt = performance.now();
-        } else if (phase === 'playing') {
-          endGame();
+      // Universal trigger chokepoint (docs/cards.md): the whole event batch
+      // is offered to the card/trigger system BEFORE any default handling.
+      // 'replace' verdicts suppress the defaults (a card's buttons decide);
+      // 'before' verdicts show the card and let handling proceed beneath it.
+      const verdict = cardIntercept({ events, state, phase, levelId: levelDef.id });
+      if (!verdict.replace) {
+        for (const ev of events) {
+          scene.onEvent(ev);
+          routeEvent(ev);
         }
-      } else if (phase === 'playing' && state.won) {
-        levelClear();
+        loop.setTickMs(currentTickMs(state));
+        if (state.dead) {
+          if (phase === 'attract') {
+            // Attract demo restarts itself shortly after dying.
+            deathAt = performance.now();
+          } else if (phase === 'playing') {
+            endGame();
+          }
+        } else if (phase === 'playing' && state.won) {
+          levelClear();
+        }
+        if (phase === 'playing') hud.update(state, loop.getTickMs(), TUNING.COMBO_WINDOW, invertV, isSlowOn());
       }
-      if (phase === 'playing') hud.update(state, loop.getTickMs(), TUNING.COMBO_WINDOW, invertV, isSlowOn());
     },
     onRender(alpha) {
       // Drive the level-start countdown from the render clock: 3·2·1·GO.
@@ -161,7 +176,7 @@ function boot() {
       // snake at its cell centre and freeze the tongue clock — the phantom
       // tick alpha must not make the body bounce while the world waits.
       // Props keep animating (nowMs untouched).
-      const simFrozen = phase === 'countdown' || phase === 'paused'
+      const simFrozen = phase === 'countdown' || phase === 'paused' || phase === 'briefing'
         || phase === 'levelclear' || phase === 'gameover';
       const div = state.snakeVisDiv;
       let snakeAlpha = alpha;
@@ -172,7 +187,7 @@ function boot() {
       }
       // Duck the music while the player is steering (playing/countdown);
       // full level in menus, pause, and end cards.
-      music.duck(phase === 'playing' || phase === 'countdown');
+      music.duck(phase === 'playing' || phase === 'countdown' || phase === 'briefing');
       // scene.render expects CSS pixels + dpr (it converts internally).
       // Passing canvas.width/height here would double-apply dpr in the
       // viewport — on HiDPI phones that crops the frame to a quarter and
@@ -183,6 +198,32 @@ function boot() {
       scene.particles.update(lastDt);
     },
   });
+
+  /**
+   * Universal trigger chokepoint (docs/cards.md): offer a context to the
+   * trigger registry; the first matching spec shows its card(s). Returns
+   * { replace } — true means default handling is suppressed (interceptor
+   * pattern: death is just another event, never special-cased).
+   * @param {{events: object[], state: object|null, phase: string, levelId: string}} ctx
+   */
+  function cardIntercept(ctx) {
+    const spec = resolveTrigger(ctx);
+    if (!spec) return { replace: false };
+    const specs = Array.isArray(spec.card) ? spec.card : [spec.card];
+    for (const s of specs) cards.showCard(s);
+    return { replace: spec.intercept === 'replace' };
+  }
+
+  /**
+   * Phase-change notification into the same chokepoint. Informational only:
+   * the default handling already ran, so verdicts on phase events are ignored.
+   */
+  function notifyPhase(newPhase) {
+    cardIntercept({
+      events: [{ type: 'phase', phase: newPhase }],
+      state, phase: newPhase, levelId: levelDef.id,
+    });
+  }
 
   function routeEvent(ev) {
     switch (ev.type) {
@@ -229,6 +270,7 @@ function boot() {
     // Death discards the run's score — nothing is banked. BEST shows the
     // derived global total (sum of per-level bests).
     overlays.showGameOver(state.score, globalScore(progress), DEATH_TEXT[state.deathCause] ?? 'You died.');
+    notifyPhase('gameover');
   }
 
   /** Goal completed: bank the run via the store, freeze the world, show the
@@ -243,6 +285,7 @@ function boot() {
     const nextName = nextLevelId ? (levelById(nextLevelId)?.name ?? '') : '';
     overlays.showLevelClear(state.score, nextName, progress.credits);
     synth.golden();
+    notifyPhase('levelclear');
   }
 
   /** Continue from the win card: next level, or back to the menu. */
@@ -257,14 +300,12 @@ function boot() {
   }
 
   function startGame() {
+    cards.flush(); // hard phase transition: discard any queued cards
     const seed = flags.seed ?? ((Date.now() & 0x7fffffff) || 1);
     // Global inventory (purchased/found items) seeds the level; the level's
     // own descriptor placements are separate pickups in the world.
     state = createWorld(worldOptionsFor(levelDef, { seed, mode, inventory: { ...progress.inventory } }));
     inputLog = [];
-    phase = 'countdown';
-    countdownStart = performance.now();
-    countdownShown = '';
     steerFrame.reset();
     virtualDir = 0;
     slowHeld = false;
@@ -279,9 +320,38 @@ function boot() {
     hud.update(state, loop.getTickMs(), TUNING.COMBO_WINDOW, invertV, isSlowOn());
     synth.ensure();
     synth.click();
+    // Universal briefing card (docs/cards.md): a registered spec shows the
+    // card over the frozen world and its buttons run beginCountdown; levels
+    // without a card (the default — the registry ships empty-ready) skip
+    // straight to the countdown. repeat:'once' gates on the seen key.
+    const brief = briefingFor(levelDef.id);
+    const seenKey = `level:${levelDef.id}`;
+    if (brief && (brief.repeat !== 'once' || !isSeen(seenKey))) {
+      if (brief.repeat === 'once') markSeen(seenKey);
+      phase = 'briefing';
+      cards.showCard({
+        ...brief,
+        buttons: brief.buttons?.length
+          ? brief.buttons
+          : [{ label: 'OK', primary: true, action: () => beginCountdown() }],
+      });
+    } else {
+      beginCountdown();
+    }
+    notifyPhase(phase);
+  }
+
+  /** Start (or resume after a briefing card) the 3·2·1·GO countdown. */
+  function beginCountdown() {
+    phase = 'countdown';
+    countdownStart = performance.now();
+    countdownShown = '';
+    loop.setTickMs(TUNING.BASE_TICK_MS);
+    loop.reset();
   }
 
   function toAttract() {
+    cards.flush(); // hard phase transition: discard any queued cards
     phase = 'attract';
     // The attract demo always runs the classic Level-1 arena (the original
     // crystal arena), goal-free — a fixed showcase independent of progression.
@@ -299,6 +369,7 @@ function boot() {
     scene.particles.reset();
     loop.setTickMs(TUNING.BASE_TICK_MS);
     loop.reset();
+    notifyPhase('attract');
   }
 
   /** Rebuild the level-select submenu + credit readout from the store. */
@@ -835,7 +906,7 @@ function boot() {
     clearTimeout(resetTimer);
     resetArmed = false;
     elBtnReset.textContent = 'RESTART PROGRESS';
-    progress = resetProgress();
+    progress = resetProgress(); resetSeen(); // RESTART PROGRESS also clears briefings seen-state (wired here; progress.js stays storage-pure)
     syncDevBadge();
     hud.setBest(0);
     levelDef = LEVELS[0];
@@ -853,8 +924,11 @@ function boot() {
     if (phase === 'attract' && state.dead && t - deathAt > 1200) {
       toAttract(); // demo loop: fresh snake after the autopilot dies
     }
-    if (phase !== 'paused') loop.advance(t);
-    else loop.reset(); // keep anchors fresh while paused
+    // A paused world — or an open modal card — keeps its loop anchor fresh
+    // so tab catch-up can never step the sim behind a card; everything
+    // else advances normally.
+    if (phase === 'paused' || cards.isOpen()) loop.reset();
+    else loop.advance(t);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -873,6 +947,15 @@ function boot() {
     },
     level: () => levelOf(state),
     detachControls: detach,
+    // Card/trigger system surface (docs/cards.md): dev + test hook-up point.
+    cards: {
+      show: (spec) => cards.showCard(spec),
+      flush: () => cards.flush(),
+      isOpen: () => cards.isOpen(),
+      isSeen, markSeen, resetSeen, resetScope,
+      registerTrigger, triggers: TRIGGERS,
+      emit: (ev) => cardIntercept({ events: [ev], state, phase, levelId: levelDef.id }),
+    },
   };
 }
 

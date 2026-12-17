@@ -101,7 +101,17 @@
     </div>
   </div>
 
-  <div id="overlay-levels" class="overlay" data-realm="tutorial" hidden>
+<!-- Universal modal card (src/ui/card.js): briefings, dialogue, trigger cards.
+     Sits above every other overlay; buttons are rendered from data specs. -->
+<div id="overlay-card" class="overlay" hidden>
+  <div class="card card-generic">
+    <h1 id="card-title"></h1>
+    <div id="card-lines"></div>
+    <p class="cta" id="card-buttons"></p>
+  </div>
+</div>
+
+<div id="overlay-levels" class="overlay" data-realm="tutorial" hidden>
     <div class="card levels-card">
       <h1>LEVELS</h1>
       <p class="hint">Clear a level to unlock the next.</p>

@@ -1,13 +1,15 @@
 # Serpentine — Level Framework, Progression & Menus Plan
 
 Running log of upcoming and completed work. Update as phases land.
-Last updated: procedural music system DONE (12 tracks / 6 moods, lookahead
-scheduler, MUSIC dropdown + ◀ ▶ cycle buttons in Settings, gameplay ducking). Tutorial realm +
-realm-grouped level select also done (9 levels across 3 realms; engine adds
-explicit body/crystals/pickups, crystalSpawn suppression, reachCrystal goal).
-Phases 0–6, RC5, A–E, panel walls, ghost rewrite, and shell-rendering removal
-all done. Remaining: shop UI, narrative, story field, real-device mobile
-camera testing.
+Last updated: universal card system DONE (ui/card.js CardDeck + ui/briefings.js
+registry/seen-state/triggers; interceptor chokepoint in main.js — death is just
+another event; new `briefing` phase; capture-phase modal exclusion; persists as
+serpentine.briefingsSeen; deep-dive docs/cards.md) and planar 2D level TUT7
+Flatland DONE (rules.planar frozen per world, pitch dropped in applyHeading +
+bfs.eachNeighbor, replay byte-identical). Level select: 8 levels / 2 realms
+(Tutorial TUT1–TUT7, The Void VOID1). Procedural music, panel walls, ghost
+rewrite, shell-rendering removal, Phases 0–6, RC5, A–E all done. Remaining:
+shop UI, narrative, story field, real-device mobile camera testing.
 
 ## Agreed batch (locked 2026-12) — execution phases
 
