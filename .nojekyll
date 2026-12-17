@@ -1,0 +1,2 @@
+# Intentionally empty: tells GitHub Pages to skip Jekyll processing
+# (Jekyll would otherwise exclude _-prefixed files like src/defs/_preview.js).
