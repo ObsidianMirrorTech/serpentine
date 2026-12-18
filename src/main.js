@@ -79,6 +79,19 @@ function boot() {
   const steerFrame = new TravelFrame();
   let virtualDir = 0;
 
+  // Align the steering frame + virtual heading to the world's CURRENT heading.
+  // createWorld can spawn on any heading (TUT3 spawns facing -z, away from the
+  // lethal crystal column), and a frame hard-coded to +x would resolve
+  // screen-relative arrows against the wrong heading — so every world creation
+  // re-syncs here. reset() first keeps the rotation-transport deterministic
+  // regardless of any prior roll state.
+  function syncSteerFrame() {
+    const d = DIRS[state.dir];
+    steerFrame.reset();
+    steerFrame.setForward(d.dx, d.dy, d.dz);
+    virtualDir = state.dir;
+  }
+
   /** @type {'attract'|'briefing'|'countdown'|'playing'|'paused'|'gameover'|'levelclear'} */
   let phase = 'attract';
   // Level-start countdown (shell-side only: the sim never ticks during it,
@@ -97,6 +110,7 @@ function boot() {
   let levelDef = flagLevel ?? lastUnlocked;
   let nextLevelId = null; // outcome of the just-completed level (levelclear)
   let state = createWorld(worldOptionsFor(levelDef, { seed: flags.seed ?? ((Date.now() & 0x7fffffff) || 1), mode }));
+  syncSteerFrame();
   let inputLog = []; // {t, dir|intent|div|item} — replayable (dir = canonical)
   let camIdx = 0;
   let muted = false;
@@ -144,7 +158,9 @@ function boot() {
         } else if (phase === 'playing' && state.won) {
           levelClear();
         }
-        if (phase === 'playing') hud.update(state, loop.getTickMs(), TUNING.COMBO_WINDOW, invertV, isSlowOn());
+        if (phase === 'playing') {
+          hud.update(state, loop.getTickMs(), TUNING.COMBO_WINDOW, invertV, isSlowOn());
+        }
       }
     },
     onRender(alpha) {
@@ -306,8 +322,7 @@ function boot() {
     // own descriptor placements are separate pickups in the world.
     state = createWorld(worldOptionsFor(levelDef, { seed, mode, inventory: { ...progress.inventory } }));
     inputLog = [];
-    steerFrame.reset();
-    virtualDir = 0;
+    syncSteerFrame();
     slowHeld = false;
     slowToggled = false;
     overlays.hideAll();
@@ -358,8 +373,7 @@ function boot() {
     const demo = levelById('level1') ?? LEVELS[0];
     state = createWorld(worldOptionsFor(demo, { seed: (Date.now() & 0x7fffffff) || 7, mode, goal: null }));
     inputLog = [];
-    steerFrame.reset();
-    virtualDir = 0;
+    syncSteerFrame();
     slowHeld = false;
     slowToggled = false;
     refreshMenu();

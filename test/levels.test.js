@@ -7,11 +7,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, step, hashState, applyHeading } from '../src/sim/world.js';
 import { runReplay } from '../src/sim/replay.js';
-import { LEVELS, REALMS, TUT1, TUT2, TUT3, TUT4, TUT5, TUT6, TUT7, VOID1, LEVEL1, LEVEL2, levelById, realmById, worldOptionsFor } from '../src/sim/levels.js';
+import { LEVELS, REALMS, TUT1, TUT2, TUT3, TUT4, TUT5, TUT6, TUT7, VOID1, LEVEL1, LEVEL2, levelById, realmById, worldOptionsFor, PLANAR_ARENA_CLEARANCE } from '../src/sim/levels.js';
 import { makeZone, spawnBounds } from '../src/sim/zones.js';
 import { idxOf, idxX, idxY, idxZ } from '../src/sim/arena.js';
 import { keyX, keyY, keyZ, DIRS } from '../src/sim/constants.js';
 import { flood } from '../src/sim/bfs.js';
+import { PathCamera } from '../src/gl/camera.js';
 
 test('LEVELS registry is ordered and lookup works', () => {
   // Tutorial realm first (7 levels), then the validation blank. The crystal
@@ -582,17 +583,17 @@ test('every level: spawn faces a clear runway (no lethal cell in the next 3 cell
   }
 });
 
-test('TUT7 Flatland: sealed planar level with reachable shard', () => {
+test('TUT7 Flatland: open-topped planar level with reachable shard', () => {
   const s = createWorld(worldOptionsFor(TUT7, { seed: 5 }));
   assert.equal(s.rules.planar, true, 'TUT7 must be planar');
-  // Sealed: floor + ceiling panels exist (no flying out).
+  // Floor exists; the room is open-topped (planar worlds get no ceiling).
   let hasFloor = false, hasCeil = false;
   for (const c of s.walls.keys()) {
     if (idxY(s.arena, c) === 0) hasFloor = true;
     if (idxY(s.arena, c) === s.arena.y - 1) hasCeil = true;
   }
   assert.ok(hasFloor, 'TUT7: floor panel missing');
-  assert.ok(hasCeil, 'TUT7: ceiling panel missing');
+  assert.equal(hasCeil, false, 'TUT7: planar rooms are open-topped (no ceiling)');
   // Shard reachable across the plane.
   const shardIdx = idxOf(s.arena, 26, 2, 26);
   const startIdx = idxOf(s.arena, keyX(s.body[0]), keyY(s.body[0]), keyZ(s.body[0]));
@@ -609,4 +610,40 @@ test('planar replay is byte-identical', () => {
   const r1 = runReplay(9, opts, log, 5000);
   const r2 = runReplay(9, opts, log, 5000);
   assert.equal(hashState(r1.state), hashState(r2.state));
+});
+
+test('planar arenas carry hard-coded camera clearance (enforced vs real PathCamera)', () => {
+  const cam = new PathCamera();
+  // The clearance constant must cover the camera's actual height plus the
+  // shell-proximity margin (SHELL_PROX=3 in src/view/shell.js): the follow
+  // rig rides `height` above the head, and the shell grid fades in within
+  // 3 cells. If the camera ever grows taller, this fails and the constant
+  // (src/sim/levels.js PLANAR_ARENA_CLEARANCE) must be bumped with it.
+  assert.ok(PLANAR_ARENA_CLEARANCE >= Math.ceil(cam.height) + 3,
+    `PLANAR_ARENA_CLEARANCE ${PLANAR_ARENA_CLEARANCE} must cover ceil(cam.height=${cam.height}) + shell margin 3`);
+  // Every planar level's arena extends at least planeY + clearance above the
+  // snake's plane, and the real camera eye (planeY + height) stays inside.
+  for (const lvl of LEVELS) {
+    if (!lvl.rules?.planar) continue;
+    const planeY = 2; // planar snakes live on the y=2 plane
+    assert.ok(lvl.arena.y >= planeY + PLANAR_ARENA_CLEARANCE,
+      `${lvl.id}: arena.y ${lvl.arena.y} < plane ${planeY} + clearance ${PLANAR_ARENA_CLEARANCE}`);
+    assert.ok(planeY + cam.height < lvl.arena.y,
+      `${lvl.id}: camera eye y ${planeY + cam.height} must stay inside arena.y ${lvl.arena.y}`);
+  }
+});
+
+test('TUT7: open-topped room with a 1-cell rim at the snake plane', () => {
+  const s = createWorld(worldOptionsFor(TUT7, { seed: 5 }));
+  const ys = new Set();
+  for (const c of s.walls.keys()) ys.add(idxY(s.arena, c));
+  // Wall cells live only on the floor (y=0) and the 1-cell rim at the snake's
+  // plane (y=2) — nothing above the plane, so the room reads open-topped and
+  // the overhead never ghosts a ceiling lattice.
+  for (const y of ys) {
+    assert.ok(y === 0 || y === 2,
+      `TUT7: unexpected wall layer at y=${y} (expected only floor y=0 and rim y=2)`);
+  }
+  assert.ok(ys.has(0), 'TUT7: floor missing');
+  assert.ok(ys.has(2), 'TUT7: rim at plane y=2 missing');
 });
