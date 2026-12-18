@@ -950,8 +950,10 @@ function boot() {
     }
     // A paused world — or an open modal card — keeps its loop anchor fresh
     // so tab catch-up can never step the sim behind a card; everything
-    // else advances normally.
-    if (phase === 'paused' || cards.isOpen()) loop.reset();
+    // else advances normally. Exception: the `briefing` phase keeps
+    // advancing so the loaded level renders BEHIND the card (the sim is
+    // still frozen by onTick's phase guard — only rendering resumes).
+    if (phase === 'paused' || (cards.isOpen() && phase !== 'briefing')) loop.reset();
     else loop.advance(t);
     requestAnimationFrame(frame);
   }
