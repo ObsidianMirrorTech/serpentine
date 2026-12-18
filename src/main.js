@@ -25,6 +25,7 @@ import { Overlays, DEATH_TEXT } from './ui/overlays.js';
 import { attachControls, attachTouchButtons } from './ui/controls.js';
 import { Encyclopedia } from './ui/encyclopedia.js';
 import { CardDeck } from './ui/card.js';
+import { BarDeck } from './ui/bars.js';
 import {
   briefingFor, isSeen, markSeen, resetSeen, resetScope, loadSeen,
   resolveTrigger, registerTrigger, TRIGGERS,
@@ -68,6 +69,7 @@ function boot() {
   const synth = new Synth();
   const music = new MusicEngine(synth);
   const hud = new Hud(doc);
+  const bars = new BarDeck(doc);
   const overlays = new Overlays(doc);
   const ency = new Encyclopedia(doc);
   // Universal modal card deck (docs/cards.md): briefings, dialogue, triggers.
@@ -78,6 +80,19 @@ function boot() {
   // chained rotations instead of duplicating a stale relative intent.
   const steerFrame = new TravelFrame();
   let virtualDir = 0;
+
+  // Align the steering frame + virtual heading to the world's CURRENT heading.
+  // createWorld can spawn on any heading (TUT3 spawns facing -z, away from the
+  // lethal crystal column), and a frame hard-coded to +x would resolve
+  // screen-relative arrows against the wrong heading — so every world creation
+  // re-syncs here. reset() first keeps the rotation-transport deterministic
+  // regardless of any prior roll state.
+  function syncSteerFrame() {
+    const d = DIRS[state.dir];
+    steerFrame.reset();
+    steerFrame.setForward(d.dx, d.dy, d.dz);
+    virtualDir = state.dir;
+  }
 
   /** @type {'attract'|'briefing'|'countdown'|'playing'|'paused'|'gameover'|'levelclear'} */
   let phase = 'attract';
@@ -97,6 +112,7 @@ function boot() {
   let levelDef = flagLevel ?? lastUnlocked;
   let nextLevelId = null; // outcome of the just-completed level (levelclear)
   let state = createWorld(worldOptionsFor(levelDef, { seed: flags.seed ?? ((Date.now() & 0x7fffffff) || 1), mode }));
+  syncSteerFrame();
   let inputLog = []; // {t, dir|intent|div|item} — replayable (dir = canonical)
   let camIdx = 0;
   let muted = false;
@@ -144,7 +160,10 @@ function boot() {
         } else if (phase === 'playing' && state.won) {
           levelClear();
         }
-        if (phase === 'playing') hud.update(state, loop.getTickMs(), TUNING.COMBO_WINDOW, invertV, isSlowOn());
+        if (phase === 'playing') {
+          hud.update(state, loop.getTickMs(), TUNING.COMBO_WINDOW, invertV, isSlowOn());
+          bars.update(state);
+        }
       }
     },
     onRender(alpha) {
@@ -266,6 +285,7 @@ function boot() {
 
   function endGame() {
     phase = 'gameover';
+    bars.clear(); // level over: the display-only mirrors go with it
     deathAt = performance.now();
     // Death discards the run's score — nothing is banked. BEST shows the
     // derived global total (sum of per-level bests).
@@ -277,6 +297,7 @@ function boot() {
    * win card. The outcome's credits + unlock are applied by bankWin. */
   function levelClear() {
     phase = 'levelclear';
+    bars.clear();
     const outcome = levelDef.outcomes?.[state.won.via] ?? null;
     nextLevelId = outcome?.nextLevel ?? null;
     bankWin(progress, levelDef.id, state.score, outcome ?? {});
@@ -306,8 +327,11 @@ function boot() {
     // own descriptor placements are separate pickups in the world.
     state = createWorld(worldOptionsFor(levelDef, { seed, mode, inventory: { ...progress.inventory } }));
     inputLog = [];
-    steerFrame.reset();
-    virtualDir = 0;
+    syncSteerFrame();
+    // Progress-bar mirrors (src/ui/bars.js): display-only, re-added per level.
+    bars.clear();
+    for (const spec of levelDef.bars ?? []) bars.add(spec);
+    bars.update(state);
     slowHeld = false;
     slowToggled = false;
     overlays.hideAll();
@@ -353,13 +377,13 @@ function boot() {
   function toAttract() {
     cards.flush(); // hard phase transition: discard any queued cards
     phase = 'attract';
+    bars.clear();
     // The attract demo always runs the classic Level-1 arena (the original
     // crystal arena), goal-free — a fixed showcase independent of progression.
     const demo = levelById('level1') ?? LEVELS[0];
     state = createWorld(worldOptionsFor(demo, { seed: (Date.now() & 0x7fffffff) || 7, mode, goal: null }));
     inputLog = [];
-    steerFrame.reset();
-    virtualDir = 0;
+    syncSteerFrame();
     slowHeld = false;
     slowToggled = false;
     refreshMenu();
@@ -955,6 +979,17 @@ function boot() {
       isSeen, markSeen, resetSeen, resetScope,
       registerTrigger, triggers: TRIGGERS,
       emit: (ev) => cardIntercept({ events: [ev], state, phase, levelId: levelDef.id }),
+    },
+    // Progress-bar deck (src/ui/bars.js): display-only mirrors, dev hook.
+    bars: {
+      add: (spec) => bars.add(spec),
+      remove: (id) => bars.remove(id),
+      set: (id, v) => bars.set(id, v),
+      nudge: (id, d) => bars.nudge(id, d),
+      update: () => bars.update(state),
+      clear: () => bars.clear(),
+      frac: (id) => bars.frac(id),
+      list: () => [...bars.bars.keys()],
     },
   };
 }

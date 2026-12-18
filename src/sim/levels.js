@@ -40,8 +40,20 @@ const TUT5_ARENA = makeArena(24, 14, 22);
 /** T6 arena: the small vault box (18 x 12 x 18). */
 const TUT6_ARENA = makeArena(18, 12, 18);
 
-/** T7 arena: the planar proof-of-concept (32 x 5 x 32) — a big flat plane. */
-const TUT7_ARENA = makeArena(32, 5, 32);
+/**
+ * Hard-coded vertical clearance for planar (2D) levels: the arena must extend
+ * at least this far above the snake's plane so the fixed follow camera
+ * (gl/camera.js height=5.2) stays INSIDE the box and the shell proximity grid
+ * (SHELL_PROX=3) stays dormant overhead. Derivation: ceil(5.2) + 3. Sim can't
+ * import gl/ (golden rule 1), so the number lives here and is ENFORCED against
+ * the real PathCamera in test/levels.test.js.
+ */
+export const PLANAR_ARENA_CLEARANCE = 9;
+
+/** T7 arena: the planar proof-of-concept (32 x 11 x 32) — a big flat plane with
+ *  hard-coded camera clearance above the snake's y=2 plane (open-topped; see
+ *  PLANAR_ARENA_CLEARANCE). */
+const TUT7_ARENA = makeArena(32, 2 + PLANAR_ARENA_CLEARANCE, 32);
 
 /** Validation arena: a big blank world to prove navigation + realm plumbing. */
 const VOID_ARENA = makeArena(26, 16, 26);
@@ -342,6 +354,19 @@ export const TUT1 = Object.freeze({
   // wall; (10,7,10) leaves a 4-cell runway and keeps the 5-cell body inside.
   spawn: Object.freeze({ x: 10, y: 7, z: 10 }),
   goal: Object.freeze({ type: 'eat', zone: 'arena', count: 5, via: 'clear' }),
+  // Display-only FRUIT LEFT mirror (src/ui/bars.js) — counts down as the eat
+  // goal is met. Pure mirror; nothing here triggers anything (v1).
+  bars: Object.freeze([Object.freeze({
+    id: 'fruit',
+    label: 'FRUIT LEFT',
+    source: (s) => {
+      const need = s.goal?.count ?? 0;
+      const eaten = s.goalEaten?.[s.goal?.zone] ?? 0;
+      return Math.max(0, need - eaten);
+    },
+    max: (s) => s.goal?.count ?? 0,
+    showNumber: true,
+  })]),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut2', reward: Object.freeze({ credits: 20 }) }),
   }),
@@ -365,6 +390,19 @@ export const TUT2 = Object.freeze({
   crystals: [],
   body: buildTutLoopBody(),
   goal: Object.freeze({ type: 'eat', zone: 'arena', count: 5, via: 'clear' }),
+  // Display-only FRUIT LEFT mirror (src/ui/bars.js) — counts down as the eat
+  // goal is met. Pure mirror; nothing here triggers anything (v1).
+  bars: Object.freeze([Object.freeze({
+    id: 'fruit',
+    label: 'FRUIT LEFT',
+    source: (s) => {
+      const need = s.goal?.count ?? 0;
+      const eaten = s.goalEaten?.[s.goal?.zone] ?? 0;
+      return Math.max(0, need - eaten);
+    },
+    max: (s) => s.goal?.count ?? 0,
+    showNumber: true,
+  })]),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut3', reward: Object.freeze({ credits: 25 }) }),
   }),
@@ -529,12 +567,15 @@ export const TUT6 = Object.freeze({
 });
 
 /**
- * T7 — Flatland: the planar proof-of-concept. A big flat arena (32 x 5 x 32)
- * sealed by a buildTutRoom inset-2 box; the snake lives on the MIDDLE layer
- * (y=2) and `rules.planar` drops every pitch heading, so motion is strictly
- * side-to-side. The scene itself stays fully 3D — this level is deliberately
- * minimal (flat plane + one exit shard) and is the expansion surface for
- * future 2D content.
+ * T7 — Flatland: the planar proof-of-concept. A big flat arena (32 x 11 x 32)
+ * with hard-coded camera clearance above the plane (PLANAR_ARENA_CLEARANCE);
+ * the snake lives on the MIDDLE layer (y=2) and `rules.planar` drops every
+ * pitch heading, so motion is strictly side-to-side. The room is OPEN-TOPPED
+ * (no ceiling — a 2D snake can never reach it and it would ghost into a
+ * wireframe overhead) with a 1-cell stop-wall rim at the snake's plane marking
+ * the visible edge. The scene itself stays fully 3D — this level is
+ * deliberately minimal (flat plane + one exit shard) and is the expansion
+ * surface for future 2D content.
  */
 export const TUT7 = Object.freeze({
   id: 'tut7',
@@ -543,7 +584,7 @@ export const TUT7 = Object.freeze({
   arena: TUT7_ARENA,
   zones: Object.freeze([]),
   doors: [],
-  walls: Object.freeze(buildTutRoom(TUT7_ARENA, 2)),
+  walls: Object.freeze(buildTutRoom(TUT7_ARENA, 2, { ceiling: false, sideHeight: 1 })),
   keys: [],
   items: [],
   shards: Object.freeze([{ x: 26, y: 2, z: 26 }]),
@@ -602,42 +643,51 @@ export const VOID1 = Object.freeze({
  * vault level). Returns an array of wall-group descriptors; spread into
  * `walls`.
  */
-function buildTutRoom(a, d) {
+function buildTutRoom(a, d, opts = {}) {
+  const { ceiling = true, sideHeight = 'full', planeY = 2 } = opts;
   const x1 = a.x - 1 - d, z1 = a.z - 1 - d;
+  // Side-wall vertical span: 'full' = the whole arena height; a number n = an
+  // n-cell band anchored at the snake's plane (planeY). Wall height is a
+  // per-level aesthetic choice — never forced to arena height (a planar room
+  // wants a low rim, not a fence).
+  const y0 = sideHeight === 'full' ? 0 : planeY;
+  const y1 = sideHeight === 'full' ? a.y - 1 : Math.min(a.y - 1, planeY + sideHeight - 1);
   const front = [], back = [], left = [], right = [], ceil = [], floor = [];
   // Front (z=d) and back (z=z1) span the full x range incl. corners.
   for (let x = d; x <= x1; x++) {
-    for (let y = 0; y < a.y; y++) {
+    for (let y = y0; y <= y1; y++) {
       front.push(idxOf(a, x, y, d));
       back.push(idxOf(a, x, y, z1));
     }
   }
   // Left (x=d) and right (x=x1) fill between the corners (z=d+1..z1-1).
   for (let z = d + 1; z <= z1 - 1; z++) {
-    for (let y = 0; y < a.y; y++) {
+    for (let y = y0; y <= y1; y++) {
       left.push(idxOf(a, d, y, z));
       right.push(idxOf(a, x1, y, z));
     }
   }
   // Ceiling (y=a.y-1) and floor (y=0) close the INTERIOR footprint only
   // (x=d+1..x1-1, z=d+1..z1-1) — the perimeter walls already own the edges,
-  // so interior-only panels never duplicate a wall cell. Fully encloses the
-  // room: no flying out the top (bounds-death in normal mode, a true tube in
-  // wrapped mode). Both are 'stop' (bump+pin, never kill) like the sides.
+  // so interior-only panels never duplicate a wall cell. Both are 'stop'
+  // (bump+pin, never kill) like the sides. `ceiling:false` (planar rooms)
+  // drops the ceiling: a 2D snake can never reach it, and a ceiling overhead
+  // ghosts into a wireframe the follow camera looks straight through.
   for (let x = d + 1; x <= x1 - 1; x++) {
     for (let z = d + 1; z <= z1 - 1; z++) {
-      ceil.push(idxOf(a, x, a.y - 1, z));
+      if (ceiling) ceil.push(idxOf(a, x, a.y - 1, z));
       floor.push(idxOf(a, x, 0, z));
     }
   }
-  return [
+  const panels = [
     { cells: Int32Array.from(front), axis: 'z', hazard: 'stop' },
     { cells: Int32Array.from(back), axis: 'z', hazard: 'stop' },
     { cells: Int32Array.from(left), axis: 'x', hazard: 'stop' },
     { cells: Int32Array.from(right), axis: 'x', hazard: 'stop' },
-    { cells: Int32Array.from(ceil), axis: 'y', hazard: 'stop' },
-    { cells: Int32Array.from(floor), axis: 'y', hazard: 'stop' },
   ];
+  if (ceiling) panels.push({ cells: Int32Array.from(ceil), axis: 'y', hazard: 'stop' });
+  panels.push({ cells: Int32Array.from(floor), axis: 'y', hazard: 'stop' });
+  return panels;
 }
 
 /**
