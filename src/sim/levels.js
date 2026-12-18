@@ -354,6 +354,19 @@ export const TUT1 = Object.freeze({
   // wall; (10,7,10) leaves a 4-cell runway and keeps the 5-cell body inside.
   spawn: Object.freeze({ x: 10, y: 7, z: 10 }),
   goal: Object.freeze({ type: 'eat', zone: 'arena', count: 5, via: 'clear' }),
+  // Display-only FRUIT LEFT mirror (src/ui/bars.js) — counts down as the eat
+  // goal is met. Pure mirror; nothing here triggers anything (v1).
+  bars: Object.freeze([Object.freeze({
+    id: 'fruit',
+    label: 'FRUIT LEFT',
+    source: (s) => {
+      const need = s.goal?.count ?? 0;
+      const eaten = s.goalEaten?.[s.goal?.zone] ?? 0;
+      return Math.max(0, need - eaten);
+    },
+    max: (s) => s.goal?.count ?? 0,
+    showNumber: true,
+  })]),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut2', reward: Object.freeze({ credits: 20 }) }),
   }),
@@ -377,6 +390,19 @@ export const TUT2 = Object.freeze({
   crystals: [],
   body: buildTutLoopBody(),
   goal: Object.freeze({ type: 'eat', zone: 'arena', count: 5, via: 'clear' }),
+  // Display-only FRUIT LEFT mirror (src/ui/bars.js) — counts down as the eat
+  // goal is met. Pure mirror; nothing here triggers anything (v1).
+  bars: Object.freeze([Object.freeze({
+    id: 'fruit',
+    label: 'FRUIT LEFT',
+    source: (s) => {
+      const need = s.goal?.count ?? 0;
+      const eaten = s.goalEaten?.[s.goal?.zone] ?? 0;
+      return Math.max(0, need - eaten);
+    },
+    max: (s) => s.goal?.count ?? 0,
+    showNumber: true,
+  })]),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut3', reward: Object.freeze({ credits: 25 }) }),
   }),

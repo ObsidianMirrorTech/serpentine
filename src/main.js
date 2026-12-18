@@ -25,6 +25,7 @@ import { Overlays, DEATH_TEXT } from './ui/overlays.js';
 import { attachControls, attachTouchButtons } from './ui/controls.js';
 import { Encyclopedia } from './ui/encyclopedia.js';
 import { CardDeck } from './ui/card.js';
+import { BarDeck } from './ui/bars.js';
 import {
   briefingFor, isSeen, markSeen, resetSeen, resetScope, loadSeen,
   resolveTrigger, registerTrigger, TRIGGERS,
@@ -68,6 +69,7 @@ function boot() {
   const synth = new Synth();
   const music = new MusicEngine(synth);
   const hud = new Hud(doc);
+  const bars = new BarDeck(doc);
   const overlays = new Overlays(doc);
   const ency = new Encyclopedia(doc);
   // Universal modal card deck (docs/cards.md): briefings, dialogue, triggers.
@@ -160,6 +162,7 @@ function boot() {
         }
         if (phase === 'playing') {
           hud.update(state, loop.getTickMs(), TUNING.COMBO_WINDOW, invertV, isSlowOn());
+          bars.update(state);
         }
       }
     },
@@ -282,6 +285,7 @@ function boot() {
 
   function endGame() {
     phase = 'gameover';
+    bars.clear(); // level over: the display-only mirrors go with it
     deathAt = performance.now();
     // Death discards the run's score — nothing is banked. BEST shows the
     // derived global total (sum of per-level bests).
@@ -293,6 +297,7 @@ function boot() {
    * win card. The outcome's credits + unlock are applied by bankWin. */
   function levelClear() {
     phase = 'levelclear';
+    bars.clear();
     const outcome = levelDef.outcomes?.[state.won.via] ?? null;
     nextLevelId = outcome?.nextLevel ?? null;
     bankWin(progress, levelDef.id, state.score, outcome ?? {});
@@ -323,6 +328,10 @@ function boot() {
     state = createWorld(worldOptionsFor(levelDef, { seed, mode, inventory: { ...progress.inventory } }));
     inputLog = [];
     syncSteerFrame();
+    // Progress-bar mirrors (src/ui/bars.js): display-only, re-added per level.
+    bars.clear();
+    for (const spec of levelDef.bars ?? []) bars.add(spec);
+    bars.update(state);
     slowHeld = false;
     slowToggled = false;
     overlays.hideAll();
@@ -368,6 +377,7 @@ function boot() {
   function toAttract() {
     cards.flush(); // hard phase transition: discard any queued cards
     phase = 'attract';
+    bars.clear();
     // The attract demo always runs the classic Level-1 arena (the original
     // crystal arena), goal-free — a fixed showcase independent of progression.
     const demo = levelById('level1') ?? LEVELS[0];
@@ -969,6 +979,17 @@ function boot() {
       isSeen, markSeen, resetSeen, resetScope,
       registerTrigger, triggers: TRIGGERS,
       emit: (ev) => cardIntercept({ events: [ev], state, phase, levelId: levelDef.id }),
+    },
+    // Progress-bar deck (src/ui/bars.js): display-only mirrors, dev hook.
+    bars: {
+      add: (spec) => bars.add(spec),
+      remove: (id) => bars.remove(id),
+      set: (id, v) => bars.set(id, v),
+      nudge: (id, d) => bars.nudge(id, d),
+      update: () => bars.update(state),
+      clear: () => bars.clear(),
+      frac: (id) => bars.frac(id),
+      list: () => [...bars.bars.keys()],
     },
   };
 }
