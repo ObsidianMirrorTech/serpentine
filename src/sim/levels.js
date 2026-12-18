@@ -155,8 +155,10 @@ const LEVEL2_ARCH = buildLevel2Architecture();
  * The path is traced as ONE connected chain (head first), head at (x1,z0).
  */
 function buildTutLoopBody() {
-  // Rectangle corners (x,z) at y=7. Interior centre (~10, ~8.5) holds the fruit.
-  const x0 = 7, x1 = 13, z0 = 6, z1 = 11, y = 7;
+  // Rectangle corners (x,z) at y=7. Interior centre holds the fruit. 18 cells —
+  // slightly shorter than the original 22-cell loop, still longer than the
+  // normal START_LENGTH (5).
+  const x0 = 7, x1 = 12, z0 = 6, z1 = 10, y = 7;
   const cells = [];
   // Top edge, head-first right->left: (x1,z0) .. (x0,z0)
   for (let x = x1; x >= x0; x--) cells.push([x, z0]);
