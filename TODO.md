@@ -717,5 +717,19 @@ fail-fast, `reachCrystal` removal, TUT6 vault east-face cap).
       test updated to bump+pin semantics; new TUT5/TUT6 sealed-room + lethality test. Full
       suite 172/172, `npm run check` green.
 
+## TUT7 crystal scatter + pause MAIN MENU + slowdown access removed  [DONE — 2026-12-20]
+- [x] TUT7 Flatland: 18 kill-crystals scattered across all four regions (west field,
+      corridors A–B / B–C, east field) — none on walls, gaps, spawn, body, or shard.
+      Clear path is flood-tested: `bfs.isFree` blocks crystal cells, so the shard-
+      reachability test proves a clean route with every crystal in place. Slalom gaps
+      asserted fully open (14/14). Card copy: "mind the crystals".
+- [x] Pause menu: MAIN MENU button (real `<button>`, touch-compatible) → `toAttract()`
+      full teardown, same path as the game-over MENU button.
+- [x] Slowdown input access removed: Space binding (controls.js keydown/keyup), SLOW
+      touch button, and both SLOWDOWN settings rows gone. Mechanism (`applySlow`/
+      `isSlowOn`/`slowMode` persistence/`setSnakeDiv`) stays dormant and unreachable;
+      Space is now a plain confirm key (Enter/Space both confirm outside play).
+      AGENTS.md golden rule 9 + decisions log updated.
+
 ## Open questions
 (none — all resolved; caps deferred by design)

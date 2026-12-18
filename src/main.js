@@ -503,6 +503,9 @@ function boot() {
   // Spacebar slowdown: snake-local half-rate motion (see sim/world.js).
   // 'hold' (default) engages while Space is held; 'toggle' latches until
   // Space is pressed again. Mode is persisted across sessions.
+  // INPUT ACCESS REMOVED (2026-12-20): no key or on-screen button triggers
+  // slow anymore — the mechanism stays dormant (applySlow/setSnakeDiv/persistence)
+  // and can be re-bound by re-adding an input path; nothing else changes.
   const SLOW_MODE_KEY = 'serpentine.slowMode';
   let slowMode = 'hold';
   try { slowMode = globalThis.localStorage?.getItem(SLOW_MODE_KEY) === 'toggle' ? 'toggle' : 'hold'; } catch { /* storage unavailable */ }
@@ -533,9 +536,7 @@ function boot() {
   } catch { /* storage unavailable */ }
 
   const elSetInvert = doc.getElementById('set-invert');
-  const elSetSlow = doc.getElementById('set-slowmode');
   const elSetInvertMenu = doc.getElementById('set-invert-menu');
-  const elSetSlowMenu = doc.getElementById('set-slowmode-menu');
   const elSetGhost = doc.getElementById('set-ghost');
   const elSetFloorGrid = doc.getElementById('set-floorgrid');
   const elSetMusic = doc.getElementById('set-music');
@@ -571,13 +572,10 @@ function boot() {
 
   function refreshSettingsUI() {
     const inv = invertV ? 'ON' : 'OFF';
-    const slow = slowMode === 'toggle' ? 'TOGGLE' : 'HOLD';
     const ghost = ghostMode === 'alpha' ? 'TRANSPARENT' : 'WIREFRAME';
     const grid = floorGrid ? 'ON' : 'OFF';
     if (elSetInvert) elSetInvert.textContent = inv;
-    if (elSetSlow) elSetSlow.textContent = slow;
     if (elSetInvertMenu) elSetInvertMenu.textContent = inv;
-    if (elSetSlowMenu) elSetSlowMenu.textContent = slow;
     if (elSetGhost) elSetGhost.textContent = ghost;
     if (elSetFloorGrid) elSetFloorGrid.textContent = grid;
     if (elSetMusic) elSetMusic.value = String(musicTrack);
@@ -588,15 +586,6 @@ function boot() {
     try { globalThis.localStorage?.setItem(INVERT_KEY, invertV ? '1' : '0'); } catch { /* storage unavailable */ }
     synth.click();
     hud.update(state, loop.getTickMs(), TUNING.COMBO_WINDOW, invertV, isSlowOn());
-    refreshSettingsUI();
-  }
-
-  function setSlowMode(m) {
-    slowMode = m === 'toggle' ? 'toggle' : 'hold';
-    try { globalThis.localStorage?.setItem(SLOW_MODE_KEY, slowMode); } catch { /* storage unavailable */ }
-    slowToggled = false; // never carry a latch across a mode switch
-    applySlow();
-    synth.click();
     refreshSettingsUI();
   }
 
@@ -628,9 +617,7 @@ function boot() {
   }
 
   if (elSetInvert) elSetInvert.addEventListener('click', () => setInvert(!invertV));
-  if (elSetSlow) elSetSlow.addEventListener('click', () => setSlowMode(slowMode === 'hold' ? 'toggle' : 'hold'));
   if (elSetInvertMenu) elSetInvertMenu.addEventListener('click', () => setInvert(!invertV));
-  if (elSetSlowMenu) elSetSlowMenu.addEventListener('click', () => setSlowMode(slowMode === 'hold' ? 'toggle' : 'hold'));
   if (elSetGhost) elSetGhost.addEventListener('click', () => setGhostMode(ghostMode === 'wire' ? 'alpha' : 'wire'));
   if (elSetFloorGrid) elSetFloorGrid.addEventListener('click', () => setFloorGrid(!floorGrid));
   if (elSetMusic) elSetMusic.addEventListener('change', () => setMusicTrack(parseInt(elSetMusic.value, 10) || 0));
@@ -719,25 +706,6 @@ function boot() {
           break;
         case 'invert':
           setInvert(!invertV);
-          break;
-        case 'slow-press':
-          if (phase === 'playing') {
-            if (slowMode === 'toggle') slowToggled = !slowToggled;
-            else slowHeld = true;
-            applySlow();
-          } else if (phase === 'attract') {
-            if (!submenuOpen()) startGame(); // Space doubles as confirm outside play
-          } else if (phase === 'gameover' && performance.now() - deathAt > 800) {
-            startGame();
-          } else if (phase === 'paused') {
-            togglePause();
-          }
-          break;
-        case 'slow-release':
-          if (slowHeld) {
-            slowHeld = false;
-            applySlow();
-          }
           break;
         case 'item':
           // Tab: use a consumable from the inventory (shield for now).
@@ -911,6 +879,11 @@ function boot() {
   const elBtnOverMenu = doc.getElementById('btn-over-menu');
   if (elBtnRetry) elBtnRetry.addEventListener('click', () => { if (phase === 'gameover') startGame(); });
   if (elBtnOverMenu) elBtnOverMenu.addEventListener('click', () => { if (phase === 'gameover') toAttract(); });
+
+  // Pause-menu MAIN MENU button (touch-compatible real <button>): same full
+  // teardown path as the game-over MENU button.
+  const elBtnPauseMenu = doc.getElementById('btn-pause-menu');
+  if (elBtnPauseMenu) elBtnPauseMenu.addEventListener('click', () => { if (phase === 'paused') toAttract(); });
 
   // Restart Progress: two-step confirm (no window.confirm dependency).
   const elBtnReset = doc.getElementById('btn-reset');

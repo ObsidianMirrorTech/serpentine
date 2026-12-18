@@ -614,9 +614,10 @@ export const TUT6 = Object.freeze({
  * (no ceiling — a 2D snake can never reach it and it would ghost into a
  * wireframe overhead) with a 1-cell stop-wall rim at the snake's plane marking
   * the visible edge. A three-wall SLALOM (buildFlatlandMaze) weaves across the
-  * middle — stop walls, bump+pin, never kill — with a kill-crystal threading
-  * each gap, so the shard on the far side is never a straight shot. The scene
-  * itself stays fully 3D — this level is the expansion surface for 2D content.
+  * middle — stop walls, bump+pin, never kill — with 18 kill-crystals scattered
+  * through all four regions (a clear path is flood-tested), so the shard on the
+  * far side is never a straight shot. The scene itself stays fully 3D — this
+  * level is the expansion surface for 2D content.
  */
 export const TUT7 = Object.freeze({
   id: 'tut7',
@@ -632,12 +633,21 @@ export const TUT7 = Object.freeze({
   keys: [],
   items: [],
   shards: Object.freeze([{ x: 49, y: 1, z: 28 }]),
-  // One kill-crystal threading each slalom gap (kill on contact; shield
-  // absorbs, sandbox passes through) — every wall crossing is a decision.
+  // 18 kill-crystals scattered across all four regions (kill on contact;
+  // shield absorbs, sandbox passes through). Clear-path guarantee: bfs.isFree
+  // treats crystal cells as blocked, so the shard-reachability flood test in
+  // levels.test.js proves a clean route exists with every crystal in place.
   crystals: Object.freeze([
-    { x: 20, y: 1, z: 45 },
-    { x: 28, y: 1, z: 10 },
-    { x: 36, y: 1, z: 45 },
+    // West field (x 3..19)
+    { x: 10, y: 1, z: 20 }, { x: 12, y: 1, z: 35 }, { x: 15, y: 1, z: 12 },
+    { x: 16, y: 1, z: 44 }, { x: 9, y: 1, z: 48 }, { x: 14, y: 1, z: 24 },
+    // Corridor A-B (x 21..27)
+    { x: 23, y: 1, z: 30 }, { x: 25, y: 1, z: 20 }, { x: 24, y: 1, z: 44 },
+    // Corridor B-C (x 29..35)
+    { x: 31, y: 1, z: 26 }, { x: 33, y: 1, z: 40 }, { x: 32, y: 1, z: 12 },
+    // East field (x 37..52)
+    { x: 40, y: 1, z: 20 }, { x: 42, y: 1, z: 44 }, { x: 44, y: 1, z: 30 },
+    { x: 46, y: 1, z: 12 }, { x: 48, y: 1, z: 40 }, { x: 50, y: 1, z: 20 },
   ]),
   // Explicit spawn: head at (7,1,28) on the y=1 plane facing +x (dir 0),
   // west side; the 5-cell body trails x=6..3 (clear of the x=2 rim). Planar

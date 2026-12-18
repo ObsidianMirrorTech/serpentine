@@ -651,7 +651,7 @@ test('TUT7: open-topped room with a 1-cell rim at the snake plane', () => {
   assert.ok(ys.has(1), 'TUT7: rim at plane y=1 missing');
 });
 
-test('TUT7 Flatland: slalom maze + 3 gap crystals, shard on the far side', () => {
+test('TUT7 Flatland: slalom maze + 18 scattered crystals, shard on the far side', () => {
   const s = createWorld(worldOptionsFor(TUT7, { seed: 5 }));
   // Three stop-wall panels at the snake's plane (bump+pin, never kill).
   const mazePanels = s.wallPanels.filter(
@@ -664,9 +664,9 @@ test('TUT7 Flatland: slalom maze + 3 gap crystals, shard on the far side', () =>
       assert.ok(!s.lethalWalls.has(c), `TUT7: maze wall at x=${p.coord} must never kill`);
     }
   }
-  // Exactly 3 crystals, all on the snake plane, none on a wall/shard/spawn/body cell.
+  // Exactly 18 crystals, all on the snake plane, none on a wall/shard/spawn/body cell.
   const crystalCells = [...s.crystals.keys()];
-  assert.equal(crystalCells.length, 3, 'TUT7: expected exactly 3 crystals');
+  assert.equal(crystalCells.length, 18, 'TUT7: expected exactly 18 crystals');
   const occupied = new Set([...s.walls, ...s.body]);
   const shardIdx = idxOf(s.arena, TUT7.shards[0].x, TUT7.shards[0].y, TUT7.shards[0].z);
   const spawnIdx = idxOf(s.arena, TUT7.spawn.x, TUT7.spawn.y, TUT7.spawn.z);
@@ -679,18 +679,31 @@ test('TUT7 Flatland: slalom maze + 3 gap crystals, shard on the far side', () =>
   // Opposite sides: spawn west (x < arena midpoint), shard east.
   assert.ok(keyX(s.body[0]) < s.arena.x / 2, 'TUT7: snake must spawn on the west side');
   assert.ok(TUT7.shards[0].x > s.arena.x / 2, 'TUT7: shard must sit on the east side');
-  // Each gap stays clearly passable: the crystal splits the opening into lanes
-  // of >= 6 free cells (threading challenge, never a wall).
+  // The slalom gaps stay fully open (crystals are scattered away from them) —
+  // each 14-wide opening is unobstructed.
   const gaps = [
-    { x: 20, z0: 39, z1: 52, cz: 45 },
-    { x: 28, z0: 3, z1: 16, cz: 10 },
-    { x: 36, z0: 39, z1: 52, cz: 45 },
+    { x: 20, z0: 39, z1: 52 },
+    { x: 28, z0: 3, z1: 16 },
+    { x: 36, z0: 39, z1: 52 },
   ];
   for (const g of gaps) {
     let free = 0;
     for (let z = g.z0; z <= g.z1; z++) {
       if (!s.walls.has(idxOf(s.arena, g.x, 1, z)) && !s.crystals.has(idxOf(s.arena, g.x, 1, z))) free++;
     }
-    assert.ok(free >= 12, `TUT7: gap at x=${g.x} must stay open (got ${free} free of 14)`);
+    assert.equal(free, 14, `TUT7: gap at x=${g.x} must be fully open (got ${free} of 14)`);
+  }
+  // Crystals are scattered across all four regions (west field, both corridors,
+  // east field) — not clustered in one place.
+  const regions = { west: 0, ab: 0, bc: 0, east: 0 };
+  for (const c of crystalCells) {
+    const x = idxX(s.arena, c);
+    if (x <= 19) regions.west++;
+    else if (x <= 27) regions.ab++;
+    else if (x <= 35) regions.bc++;
+    else regions.east++;
+  }
+  for (const [name, n] of Object.entries(regions)) {
+    assert.ok(n >= 3, `TUT7: crystals must be scattered — region ${name} has only ${n}`);
   }
 });

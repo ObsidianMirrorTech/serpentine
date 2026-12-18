@@ -21,8 +21,7 @@ const SWIPE_MIN = 24; // px
 /**
  * Attach all listeners. `handlers`:
  *  - onIntent(intent) — turn intent
- *  - onAction(name) — 'pause'|'mute'|'camera'|'restart'|'start'|'confirm'
- *    |'slow-press'|'slow-release'|'item'
+ *  - onAction(name) — 'pause'|'mute'|'camera'|'restart'|'start'|'confirm'|'item'
  *  - onAnyInput() — any key/touch (for attract-mode dismissal)
  * @param {HTMLElement} surface element receiving touch events
  * @param {{onIntent:(i:string)=>void, onAction:(n:string)=>void, onAnyInput:()=>void}} handlers
@@ -30,7 +29,6 @@ const SWIPE_MIN = 24; // px
  */
 export function attachControls(surface, handlers) {
   const held = new Set();
-  let spaceHeld = false;
 
   function keydown(ev) {
     handlers.onAnyInput();
@@ -60,13 +58,11 @@ export function attachControls(surface, handlers) {
         handlers.onAction('item'); // use a consumable from the inventory
         return;
       case 'Enter':
-        handlers.onAction('confirm');
-        return;
       case 'Space':
-        // Space is the slowdown key while playing; main.js falls back to
-        // confirm behaviour outside play. Release is signalled on keyup.
-        spaceHeld = true;
-        handlers.onAction('slow-press');
+        // Space is a plain confirm key (Enter/Space both confirm outside
+        // play). The slowdown binding was removed (2026-12-20) — the slow
+        // mechanism stays dormant in main.js, unreachable by any input.
+        handlers.onAction('confirm');
         return;
       default:
         break;
@@ -77,20 +73,12 @@ export function attachControls(surface, handlers) {
     handlers.onIntent(dir);
   }
 
-  function keyup(ev) {
-    held.delete(ev.code);
-    if (ev.code === 'Space' && spaceHeld) {
-      spaceHeld = false;
-      handlers.onAction('slow-release');
-    }
+  function keyup(_ev) {
+    held.delete(_ev.code);
   }
 
   function blur() {
     held.clear(); // clear held keys on window blur
-    if (spaceHeld) {
-      spaceHeld = false;
-      handlers.onAction('slow-release'); // don't leave slowdown latched
-    }
   }
 
   // --- Touch: swipe = turn, tap = confirm ---

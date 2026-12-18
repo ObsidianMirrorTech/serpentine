@@ -74,7 +74,9 @@ menus, scoring, persistence. The sim owns everything that must be replay-determi
    level completion (`state.won`) — dying discards the run's points. Credits are
    read from `outcome.reward.credits` (nested under `reward`).
 9. **Slowdown is snake-local.** Per-entity tick divider (`SLOWDOWN_DIV`), never a
-   global clock change.
+   global clock change. **Input access removed 2026-12-20:** no key or on-screen
+   button triggers slow anymore — the mechanism (`applySlow`/`isSlowOn`/`slowMode`
+   persistence) stays dormant and unreachable; re-enabling = re-add an input path.
 10. **Arena options are frozen per world.** Rules (wall lethality, starvation,
     self-collision) are fixed at world creation — replay-safe by construction.
 11. **Spawning is zone-driven; the global lottery is dead.** A pickup kind appears in a
@@ -179,6 +181,11 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
   are TUT5's pillars. TUT5/TUT6 are sealed `buildTutRoom` enclosures (floor+ceiling — no
   flying out, no bounds deaths); TUT6's arena room (inset 0) caps the vault east side, so
   the door is the only way in under every mode, wrap included.
+- **Slowdown input access removed** (2026-12-20): Space binding, SLOW touch button,
+  and SLOWDOWN settings rows are gone — slow is unreachable by any input. The
+  mechanism (`applySlow`/`isSlowOn`/`slowMode` persistence/`setSnakeDiv`) stays
+  dormant for a future re-bind; Space is now a plain confirm key (Enter/Space both
+  confirm outside play, as before). Pause menu gained a MAIN MENU button.
 
 **UI/UX**
 - Main menu is a vertical stack, controller/keyboard-friendly, **no PLAY button**
