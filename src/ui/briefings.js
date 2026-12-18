@@ -20,12 +20,86 @@ import { levelById } from '../sim/levels.js';
 const KEY = 'serpentine.briefingsSeen';
 
 /**
- * levelId → card spec registry. Ships EMPTY-READY: a level without an entry
- * falls back to PLACEHOLDER (below). Add real entries here (or at dev time
- * via globalThis.__serpentine.cards) to override the placeholder.
- * @type {Record<string, object>}
+ * levelId → card spec registry. Ships with real TUT1–TUT7 copy (locked
+ * 2026-12-20): fun-but-direct voice, exact level-name titles, 2–3 lines,
+ * single OK button (card.js default), repeat:'always' (the placeholder
+ * policy). Shard objectives always say EXIT SHARD (the registry name in
+ * defs/shard/def.js). Levels without an entry fall back to PLACEHOLDER;
+ * validation-realm levels get no card at all (briefingFor). Dev-time
+ * override point: globalThis.__serpentine.cards.
  */
-export const BRIEFINGS = {};
+export const BRIEFINGS = {
+  tut1: Object.freeze({
+    id: 'tut1',
+    title: 'FIRST LIGHT',
+    lines: Object.freeze([
+      'Five fruit stand between you and the exit.',
+      'Eat them all to clear the level.',
+      'FRUIT LEFT keeps count.',
+    ]),
+    repeat: 'always',
+  }),
+  tut2: Object.freeze({
+    id: 'tut2',
+    title: 'THE LONG SNAKE',
+    lines: Object.freeze([
+      'You start longer than before.',
+      'Every fruit you eat makes you longer.',
+      "Don't accidentally eat yourself — give your tail room.",
+    ]),
+    repeat: 'always',
+  }),
+  tut3: Object.freeze({
+    id: 'tut3',
+    title: 'DANGEROUS CRYSTALS',
+    lines: Object.freeze([
+      'Crystals kill on touch.',
+      'The partition has one gap — thread it.',
+      'Three fruit in each room — FRUIT LEFT tracks both.',
+    ]),
+    repeat: 'always',
+  }),
+  tut4: Object.freeze({
+    id: 'tut4',
+    title: 'THE RING',
+    lines: Object.freeze([
+      'The crystal curtain is lethal.',
+      'Eat the RING first — its shield lets you pass through.',
+      'Then claim the EXIT SHARD beyond the curtain.',
+    ]),
+    repeat: 'always',
+  }),
+  tut5: Object.freeze({
+    id: 'tut5',
+    title: 'SLOW WATERS',
+    lines: Object.freeze([
+      'The pillars are the only thing that kills here.',
+      'Eat the chill berry to slow down.',
+      'Weave through and reach the EXIT SHARD.',
+    ]),
+    repeat: 'always',
+  }),
+  tut6: Object.freeze({
+    id: 'tut6',
+    title: 'THE VAULT',
+    lines: Object.freeze([
+      'The vault door is locked.',
+      'Find the key in the far corner.',
+      'Nothing in this level can kill you.',
+    ]),
+    repeat: 'always',
+  }),
+  tut7: Object.freeze({
+    id: 'tut7',
+    title: 'FLATLAND',
+    lines: Object.freeze([
+      'This world is flat: no up, no down.',
+      'Turns stay in your plane.',
+      'Reach the EXIT SHARD at the far corner.',
+    ]),
+    repeat: 'always',
+  }),
+};
 
 /**
  * Placeholder card shown at the start of every level that has no registered

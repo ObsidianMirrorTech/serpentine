@@ -451,6 +451,25 @@ export const TUT3 = Object.freeze({
     ],
     via: 'clear',
   }),
+  // Dual display-only FRUIT LEFT mirrors (src/ui/bars.js) — one per room, so
+  // the player can see both halves of the allOf goal at a glance. Pure
+  // mirrors: read-only sources over goalEaten; nothing here triggers anything.
+  bars: Object.freeze([
+    Object.freeze({
+      id: 'fruitA',
+      label: 'FRUIT LEFT · A',
+      source: (s) => Math.max(0, 3 - (s.goalEaten?.roomA ?? 0)),
+      max: 3,
+      showNumber: true,
+    }),
+    Object.freeze({
+      id: 'fruitB',
+      label: 'FRUIT LEFT · B',
+      source: (s) => Math.max(0, 3 - (s.goalEaten?.roomB ?? 0)),
+      max: 3,
+      showNumber: true,
+    }),
+  ]),
   outcomes: Object.freeze({
     clear: Object.freeze({ nextLevel: 'tut4', reward: Object.freeze({ credits: 30 }) }),
   }),

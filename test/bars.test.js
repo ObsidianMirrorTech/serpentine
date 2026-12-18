@@ -130,8 +130,30 @@ test('shipped FRUIT LEFT demo source counts down as the goal is eaten', () => {
   }
 });
 
-test('demo bars are scoped to TUT1/TUT2 only', () => {
+test('TUT3 ships dual per-room FRUIT LEFT mirrors over the allOf goal', () => {
+  const level = levelById('tut3');
+  assert.equal(level.bars?.length, 2, 'tut3: exactly two bars');
+  assert.deepEqual(level.bars.map((b) => b.id), ['fruitA', 'fruitB']);
+  const deck = new BarDeck();
+  for (const bar of level.bars) deck.add(bar);
+  // Nothing eaten: both full.
+  deck.update({ goalEaten: {} });
+  assert.equal(deck.frac('fruitA'), 1);
+  assert.equal(deck.frac('fruitB'), 1);
+  // One fruit in room A only: A counts down, B untouched — per-room isolation.
+  deck.update({ goalEaten: { roomA: 2 } });
+  assert.equal(deck.bars.get('fruitA').value, 1);
+  assert.equal(deck.frac('fruitA'), 1 / 3);
+  assert.equal(deck.bars.get('fruitB').value, 3);
+  assert.equal(deck.frac('fruitB'), 1);
+  // Both complete: empty, never negative.
+  deck.update({ goalEaten: { roomA: 9, roomB: 9 } });
+  assert.equal(deck.bars.get('fruitA').value, 0);
+  assert.equal(deck.bars.get('fruitB').value, 0);
+});
+
+test('demo bars are scoped to TUT1/TUT2/TUT3 only', () => {
   // Guard: the FRUIT LEFT demo must not silently spread to other levels.
   const withBars = LEVELS.filter((l) => l.bars?.length).map((l) => l.id);
-  assert.deepEqual(withBars, ['tut1', 'tut2']);
+  assert.deepEqual(withBars, ['tut1', 'tut2', 'tut3']);
 });

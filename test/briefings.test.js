@@ -33,12 +33,26 @@ test('registry: briefingFor returns the registered spec or null', () => {
   assert.equal(briefingFor('testlevel'), null);
 });
 
-test('placeholder: unregistered tutorial levels fall back to the Tutorial card', () => {
-  const p = briefingFor('tut1');
-  assert.equal(p.title, 'Tutorial');
-  assert.equal(p.repeat, 'always', 'every level start shows the full card');
-  assert.equal(briefingFor('tut7'), p, 'same frozen placeholder for all tutorial levels');
-  assert.equal(briefingFor('tut3').id, 'placeholder');
+test('all tutorial levels ship real card specs (locked 2026-12-20 copy)', () => {
+  const expected = {
+    tut1: 'FIRST LIGHT', tut2: 'THE LONG SNAKE', tut3: 'DANGEROUS CRYSTALS',
+    tut4: 'THE RING', tut5: 'SLOW WATERS', tut6: 'THE VAULT', tut7: 'FLATLAND',
+  };
+  for (const [id, title] of Object.entries(expected)) {
+    const spec = briefingFor(id);
+    assert.ok(spec, `${id}: ships a card`);
+    assert.equal(spec.id, id, `${id}: spec id matches the level`);
+    assert.equal(spec.title, title, `${id}: exact level-name title`);
+    assert.equal(spec.repeat, 'always', `${id}: every level start shows the card`);
+    assert.ok(Array.isArray(spec.lines) && spec.lines.length >= 2 && spec.lines.length <= 3,
+      `${id}: 2-3 lines`);
+    assert.ok(spec.lines.every((l) => typeof l === 'string' && l.length > 0), `${id}: non-empty lines`);
+  }
+  // Shard-objective levels say EXIT SHARD (registry name), never bare "shard".
+  for (const id of ['tut4', 'tut5', 'tut7']) {
+    assert.ok(briefingFor(id).lines.some((l) => l.includes('EXIT SHARD')),
+      `${id}: shard objective says EXIT SHARD`);
+  }
 });
 
 test('placeholder: validation realm (void1) is excluded — plays as-is', () => {
@@ -46,10 +60,11 @@ test('placeholder: validation realm (void1) is excluded — plays as-is', () => 
 });
 
 test('registry: a real entry takes precedence over the placeholder', () => {
+  const real = BRIEFINGS.tut2;
   BRIEFINGS.tut2 = { title: 'REAL', lines: ['x'] };
   assert.equal(briefingFor('tut2').title, 'REAL');
-  delete BRIEFINGS.tut2;
-  assert.equal(briefingFor('tut2').title, 'Tutorial', 'placeholder resumes after delete');
+  BRIEFINGS.tut2 = real; // restore the shipped spec (registry is frozen; tests mutate freely)
+  assert.equal(briefingFor('tut2').title, 'THE LONG SNAKE');
 });
 
 // ---------------------------------------------------------------------------
