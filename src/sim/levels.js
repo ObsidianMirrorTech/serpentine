@@ -50,12 +50,12 @@ const TUT6_ARENA = makeArena(18, 12, 18);
  */
 export const PLANAR_ARENA_CLEARANCE = 9;
 
-/** T7 arena: the planar proof-of-concept (32 x 10 x 32) — a big flat plane with
+/** T7 arena: the planar proof-of-concept (56 x 10 x 56) — a big flat plane with
  *  hard-coded camera clearance above the snake's y=1 plane (open-topped; see
  *  PLANAR_ARENA_CLEARANCE). Flat levels sit ON their floor: the floor panel is
  *  the arena bottom boundary (y=0) and the snake plane is one cell above it —
  *  never an empty air row under the snake. */
-const TUT7_ARENA = makeArena(32, 1 + PLANAR_ARENA_CLEARANCE, 32);
+const TUT7_ARENA = makeArena(56, 1 + PLANAR_ARENA_CLEARANCE, 56);
 
 /** Validation arena: a big blank world to prove navigation + realm plumbing. */
 const VOID_ARENA = makeArena(26, 16, 26);
@@ -258,6 +258,24 @@ function buildRoomPartitionZ(a, z, holeY = 5, holeX = 5) {
     }
   }
   return { cells: Int32Array.from(cells), axis: 'z', hazard: 'stop' };
+}
+
+/** Flatland slalom: three 1-cell-tall STOP walls (bump+pin, never kill) at the
+ *  snake's y=1 plane, staggered west→east with alternating north/south openings:
+ *  A x=20 (z 3..38, gap north), B x=28 (z 17..52, gap south), C x=36 (z 3..38,
+ *  gap north). Corridors 7 wide, openings 14 wide — a simple readable weave,
+ *  never a tail trap. */
+function buildFlatlandMaze(a) {
+  const spans = [
+    { x: 20, z0: 3, z1: 38 },
+    { x: 28, z0: 17, z1: 52 },
+    { x: 36, z0: 3, z1: 38 },
+  ];
+  return spans.map(({ x, z0, z1 }) => {
+    const cells = [];
+    for (let z = z0; z <= z1; z++) cells.push(idxOf(a, x, 1, z));
+    return { cells: Int32Array.from(cells), axis: 'x', hazard: 'stop' };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -588,16 +606,17 @@ export const TUT6 = Object.freeze({
 });
 
 /**
- * T7 — Flatland: the planar proof-of-concept. A big flat arena (32 x 10 x 32)
+  * T7 — Flatland: the planar proof-of-concept. A big flat arena (56 x 10 x 56)
  * with hard-coded camera clearance above the plane (PLANAR_ARENA_CLEARANCE);
  * the snake lives on the y=1 plane — directly ON the arena floor (the bottom
  * boundary, y=0), never floating — and `rules.planar` drops every
  * pitch heading, so motion is strictly side-to-side. The room is OPEN-TOPPED
  * (no ceiling — a 2D snake can never reach it and it would ghost into a
  * wireframe overhead) with a 1-cell stop-wall rim at the snake's plane marking
- * the visible edge. The scene itself stays fully 3D — this level is
- * deliberately minimal (flat plane + one exit shard) and is the expansion
- * surface for future 2D content.
+  * the visible edge. A three-wall SLALOM (buildFlatlandMaze) weaves across the
+  * middle — stop walls, bump+pin, never kill — with a kill-crystal threading
+  * each gap, so the shard on the far side is never a straight shot. The scene
+  * itself stays fully 3D — this level is the expansion surface for 2D content.
  */
 export const TUT7 = Object.freeze({
   id: 'tut7',
@@ -606,16 +625,25 @@ export const TUT7 = Object.freeze({
   arena: TUT7_ARENA,
   zones: Object.freeze([]),
   doors: [],
-  walls: Object.freeze(buildTutRoom(TUT7_ARENA, 2, { ceiling: false, sideHeight: 1, planeY: 1 })),
+  walls: Object.freeze([
+    ...buildTutRoom(TUT7_ARENA, 2, { ceiling: false, sideHeight: 1, planeY: 1 }),
+    ...buildFlatlandMaze(TUT7_ARENA),
+  ]),
   keys: [],
   items: [],
-  shards: Object.freeze([{ x: 26, y: 1, z: 26 }]),
-  crystals: [],
-  // Explicit spawn: head at (8,1,16) on the y=1 plane facing +x (dir 0);
-  // the 5-cell body trails to x=3..7. A 20-cell runway across the plane —
-  // planar turns drop pitch, so the snake can never leave its layer.
-  body: Object.freeze([cellKey(8, 1, 16), cellKey(7, 1, 16), cellKey(6, 1, 16), cellKey(5, 1, 16), cellKey(4, 1, 16)]),
-  spawn: Object.freeze({ x: 8, y: 1, z: 16 }),
+  shards: Object.freeze([{ x: 49, y: 1, z: 28 }]),
+  // One kill-crystal threading each slalom gap (kill on contact; shield
+  // absorbs, sandbox passes through) — every wall crossing is a decision.
+  crystals: Object.freeze([
+    { x: 20, y: 1, z: 45 },
+    { x: 28, y: 1, z: 10 },
+    { x: 36, y: 1, z: 45 },
+  ]),
+  // Explicit spawn: head at (7,1,28) on the y=1 plane facing +x (dir 0),
+  // west side; the 5-cell body trails x=6..3 (clear of the x=2 rim). Planar
+  // turns drop pitch, so the snake can never leave its layer.
+  body: Object.freeze([cellKey(7, 1, 28), cellKey(6, 1, 28), cellKey(5, 1, 28), cellKey(4, 1, 28), cellKey(3, 1, 28)]),
+  spawn: Object.freeze({ x: 7, y: 1, z: 28 }),
   goal: Object.freeze({ type: 'collect', kind: 'shard', via: 'collect' }),
   outcomes: Object.freeze({
     collect: Object.freeze({ nextLevel: 'void1', reward: Object.freeze({ credits: 40 }) }),

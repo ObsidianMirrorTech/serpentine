@@ -95,7 +95,7 @@ export const BRIEFINGS = {
     lines: Object.freeze([
       'This world is flat: no up, no down.',
       'Turns stay in your plane.',
-      'Reach the EXIT SHARD at the far corner.',
+      'Slalom the walls — mind the crystals in the gaps. The EXIT SHARD waits on the far side.',
     ]),
     repeat: 'always',
   }),

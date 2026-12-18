@@ -594,8 +594,11 @@ test('TUT7 Flatland: open-topped planar level with reachable shard', () => {
   }
   assert.ok(hasFloor, 'TUT7: floor panel missing');
   assert.equal(hasCeil, false, 'TUT7: planar rooms are open-topped (no ceiling)');
-  // Shard reachable across the plane.
-  const shardIdx = idxOf(s.arena, 26, 1, 26);
+  // Shard reachable across the plane — read from the descriptor so the shard
+  // can move without breaking the test; this flood is the maze-gap regression
+  // (if a slalom wall ever fully blocked the path, this fails).
+  const shard = TUT7.shards[0];
+  const shardIdx = idxOf(s.arena, shard.x, shard.y, shard.z);
   const startIdx = idxOf(s.arena, keyX(s.body[0]), keyY(s.body[0]), keyZ(s.body[0]));
   assert.ok(flood(s, startIdx).dist[shardIdx] >= 0, 'TUT7 shard must be reachable');
   // Pitch headings are dropped; nothing queued.
@@ -646,4 +649,48 @@ test('TUT7: open-topped room with a 1-cell rim at the snake plane', () => {
   }
   assert.ok(ys.has(0), 'TUT7: floor missing');
   assert.ok(ys.has(1), 'TUT7: rim at plane y=1 missing');
+});
+
+test('TUT7 Flatland: slalom maze + 3 gap crystals, shard on the far side', () => {
+  const s = createWorld(worldOptionsFor(TUT7, { seed: 5 }));
+  // Three stop-wall panels at the snake's plane (bump+pin, never kill).
+  const mazePanels = s.wallPanels.filter(
+    (p) => p.axis === 'x' && (p.coord === 20 || p.coord === 28 || p.coord === 36)
+      && p.cells.every((c) => idxY(s.arena, c) === 1));
+  assert.equal(mazePanels.length, 3, 'TUT7: expected 3 slalom stop-wall panels at y=1');
+  for (const p of mazePanels) {
+    for (const c of p.cells) {
+      assert.ok(s.stopWalls.has(c), `TUT7: maze cell at x=${p.coord} must be a stop wall`);
+      assert.ok(!s.lethalWalls.has(c), `TUT7: maze wall at x=${p.coord} must never kill`);
+    }
+  }
+  // Exactly 3 crystals, all on the snake plane, none on a wall/shard/spawn/body cell.
+  const crystalCells = [...s.crystals.keys()];
+  assert.equal(crystalCells.length, 3, 'TUT7: expected exactly 3 crystals');
+  const occupied = new Set([...s.walls, ...s.body]);
+  const shardIdx = idxOf(s.arena, TUT7.shards[0].x, TUT7.shards[0].y, TUT7.shards[0].z);
+  const spawnIdx = idxOf(s.arena, TUT7.spawn.x, TUT7.spawn.y, TUT7.spawn.z);
+  for (const c of crystalCells) {
+    assert.equal(idxY(s.arena, c), 1, 'TUT7: crystal must sit on the snake plane');
+    assert.ok(!occupied.has(c), 'TUT7: crystal must not overlap a wall or body cell');
+    assert.notEqual(c, shardIdx, 'TUT7: crystal must not sit on the shard');
+    assert.notEqual(c, spawnIdx, 'TUT7: crystal must not sit on the spawn');
+  }
+  // Opposite sides: spawn west (x < arena midpoint), shard east.
+  assert.ok(keyX(s.body[0]) < s.arena.x / 2, 'TUT7: snake must spawn on the west side');
+  assert.ok(TUT7.shards[0].x > s.arena.x / 2, 'TUT7: shard must sit on the east side');
+  // Each gap stays clearly passable: the crystal splits the opening into lanes
+  // of >= 6 free cells (threading challenge, never a wall).
+  const gaps = [
+    { x: 20, z0: 39, z1: 52, cz: 45 },
+    { x: 28, z0: 3, z1: 16, cz: 10 },
+    { x: 36, z0: 39, z1: 52, cz: 45 },
+  ];
+  for (const g of gaps) {
+    let free = 0;
+    for (let z = g.z0; z <= g.z1; z++) {
+      if (!s.walls.has(idxOf(s.arena, g.x, 1, z)) && !s.crystals.has(idxOf(s.arena, g.x, 1, z))) free++;
+    }
+    assert.ok(free >= 12, `TUT7: gap at x=${g.x} must stay open (got ${free} free of 14)`);
+  }
 });
