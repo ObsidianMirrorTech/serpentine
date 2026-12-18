@@ -595,7 +595,7 @@ test('TUT7 Flatland: open-topped planar level with reachable shard', () => {
   assert.ok(hasFloor, 'TUT7: floor panel missing');
   assert.equal(hasCeil, false, 'TUT7: planar rooms are open-topped (no ceiling)');
   // Shard reachable across the plane.
-  const shardIdx = idxOf(s.arena, 26, 2, 26);
+  const shardIdx = idxOf(s.arena, 26, 1, 26);
   const startIdx = idxOf(s.arena, keyX(s.body[0]), keyY(s.body[0]), keyZ(s.body[0]));
   assert.ok(flood(s, startIdx).dist[shardIdx] >= 0, 'TUT7 shard must be reachable');
   // Pitch headings are dropped; nothing queued.
@@ -625,7 +625,7 @@ test('planar arenas carry hard-coded camera clearance (enforced vs real PathCame
   // snake's plane, and the real camera eye (planeY + height) stays inside.
   for (const lvl of LEVELS) {
     if (!lvl.rules?.planar) continue;
-    const planeY = 2; // planar snakes live on the y=2 plane
+    const planeY = 1; // planar snakes live on the y=1 plane, directly on the floor
     assert.ok(lvl.arena.y >= planeY + PLANAR_ARENA_CLEARANCE,
       `${lvl.id}: arena.y ${lvl.arena.y} < plane ${planeY} + clearance ${PLANAR_ARENA_CLEARANCE}`);
     assert.ok(planeY + cam.height < lvl.arena.y,
@@ -638,12 +638,12 @@ test('TUT7: open-topped room with a 1-cell rim at the snake plane', () => {
   const ys = new Set();
   for (const c of s.walls.keys()) ys.add(idxY(s.arena, c));
   // Wall cells live only on the floor (y=0) and the 1-cell rim at the snake's
-  // plane (y=2) — nothing above the plane, so the room reads open-topped and
-  // the overhead never ghosts a ceiling lattice.
+  // plane (y=1, directly on the floor) — nothing above the plane, so the room
+  // reads open-topped and the overhead never ghosts a ceiling lattice.
   for (const y of ys) {
-    assert.ok(y === 0 || y === 2,
-      `TUT7: unexpected wall layer at y=${y} (expected only floor y=0 and rim y=2)`);
+    assert.ok(y === 0 || y === 1,
+      `TUT7: unexpected wall layer at y=${y} (expected only floor y=0 and rim y=1)`);
   }
   assert.ok(ys.has(0), 'TUT7: floor missing');
-  assert.ok(ys.has(2), 'TUT7: rim at plane y=2 missing');
+  assert.ok(ys.has(1), 'TUT7: rim at plane y=1 missing');
 });

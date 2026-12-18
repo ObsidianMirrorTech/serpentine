@@ -151,6 +151,11 @@ node tools/probe-arch.mjs      # also: probe-ency, probe-itemart, probe-walls
   sufficiently OUTSIDE the furthest wall dimensions so a snake hugging the visible
   wall boundary never accidentally triggers the boundary grid/death. The visible
   walls are the real edge; the shell is a safety-net backstop.
+- **Flat levels sit ON their floor (locked 2026-12-20).** The floor panel is the
+  arena bottom boundary (y=0); a planar level's snake plane is one cell above it
+  (y=1, rim at the same plane) — never an empty air row under the snake. Camera
+  clearance (`PLANAR_ARENA_CLEARANCE`, levels.js) is measured above the snake's
+  plane, not above the floor.
 - **Floor grid is a spatial reference, not the shell.** Faint per-cell lines
   (alpha 0.09), toggle-able in Settings (`scene.floorGrid`, persisted as
   `serpentine.floorGrid`).
